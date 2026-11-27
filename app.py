@@ -51,7 +51,7 @@ def render_role(path, role):
     for key in ("model", "description"):
         if role[key] == f.get(key, ""):
             continue
-        new_line = f"{key}: {role[key]}"
+        new_line = f"{key}: {' '.join(role[key].split())}"
         idx = [i for i, l in enumerate(lines) if l.startswith(key + ":")]
         if idx:
             lines[idx[0]] = new_line
@@ -150,7 +150,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def allowed(self):
+        """다른 웹사이트가 브라우저를 통해 이 로컬 API를 호출하지 못하게 Host·Origin을 확인한다."""
+        hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+        origin = self.headers.get("Origin")
+        if self.headers.get("Host") in hosts and (origin is None or origin in {"http://" + h for h in hosts}):
+            return True
+        self.send_error(403)
+        return False
+
     def do_GET(self):
+        if not self.allowed():
+            return
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/":
@@ -170,6 +181,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        if not self.allowed():
+            return
         b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/api/sets":
             sets = load_sets()

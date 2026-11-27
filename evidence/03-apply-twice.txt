@@ -1,0 +1,31 @@
+## 기준 3 확인 (2026-11-28 01:37, 코드 커밋 cf39dde)
+
+### 1차 적용 후 git 변경 파일 (대상: researcher.md, reviewer.md, settings.json[gitignore])
+ M example-project/.claude/agents/researcher.md
+ M example-project/.claude/agents/reviewer.md
+ example-project/.claude/agents/researcher.md | 3 ++-
+ example-project/.claude/agents/reviewer.md   | 1 +
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+### 1차 적용 후 해시
+a8ed53261f5e254e9f1229b17903b253f34e0d45  example-project/.claude/agents/researcher.md
+43c8a226d9d8f4f0e019aa938441b1fc087bc317  example-project/.claude/agents/reviewer.md
+acf2bdadf44bec16872ffbc43dbd0bab90630233  example-project/.claude/settings.json
+53743ee8b21a518b6d68396c5ccec28136280b83  example-project/calc.py
+62203bf6c2d88b2e3c0e41ba549e533c5521b309  fixtures/user-agents/planner.md
+
+### 같은 구성 2차 적용 (API 응답)
+{"written": []}
+
+### 2차 적용 후 해시
+a8ed53261f5e254e9f1229b17903b253f34e0d45  example-project/.claude/agents/researcher.md
+43c8a226d9d8f4f0e019aa938441b1fc087bc317  example-project/.claude/agents/reviewer.md
+acf2bdadf44bec16872ffbc43dbd0bab90630233  example-project/.claude/settings.json
+53743ee8b21a518b6d68396c5ccec28136280b83  example-project/calc.py
+62203bf6c2d88b2e3c0e41ba549e533c5521b309  fixtures/user-agents/planner.md
+
+### 1차·2차 해시 비교
+동일 (변경 없음)
+
+### settings.json 안 Hook 항목 수
+1

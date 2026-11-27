@@ -128,8 +128,8 @@ async function preview() {
 
 async function apply() {
   const r = await api('/api/apply', {project: $('project').value, roles: projectRoles()});
-  $('msg').textContent = r.written.length ? `적용됨: 파일 ${r.written.length}개 수정` : '적용됨: 수정된 파일 0개 (이미 같은 내용)';
   await preview();
+  $('msg').textContent = r.written.length ? `적용됨: 파일 ${r.written.length}개 수정` : '적용됨: 수정된 파일 0개 (이미 같은 내용)';
 }
 
 async function loadDelegations() {
