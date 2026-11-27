@@ -2,282 +2,496 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>오케스트레이션 설정 관리자</title>
 <style>
-  :root { --main: #0f6e63; --line: #dfe5ea; --bg: #f4f6f8; --text: #1f2933; --sub: #6b7885; --warn: #b45309; --bad: #c0392b; }
-  * { box-sizing: border-box; }
-  body { font-family: -apple-system, "Apple SD Gothic Neo", sans-serif; margin: 0; color: var(--text); background: var(--bg); font-size: 14px; }
-  header { background: #fff; border-bottom: 1px solid var(--line); padding: 12px 24px; position: sticky; top: 0; z-index: 5; }
-  .top { display: flex; align-items: center; gap: 12px; }
-  h1 { font-size: 17px; margin: 0; white-space: nowrap; }
-  .top input { flex: 1; min-width: 200px; font-family: Menlo, monospace; font-size: 12px; }
-  .tabs { display: flex; gap: 4px; margin-top: 10px; }
-  .tab { background: none; color: var(--sub); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 12px; font-weight: 600; }
-  .tab.on { color: var(--main); border-bottom-color: var(--main); }
-  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; }
-  input, select, textarea, button { font: inherit; }
-  input, select, textarea { padding: 7px 9px; border: 1px solid #c5ced6; border-radius: 6px; background: #fff; color: var(--text); }
-  input:focus, select:focus, textarea:focus { outline: 2px solid #9fd6cd; border-color: var(--main); }
-  button { background: var(--main); color: #fff; border: 0; border-radius: 6px; padding: 7px 13px; cursor: pointer; white-space: nowrap; }
-  button.sub { background: #fff; color: var(--text); border: 1px solid #c5ced6; }
-  button:disabled { opacity: .4; cursor: default; }
-  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; }
-  .muted { color: var(--sub); } .small { font-size: 12px; }
-  .mono { font-family: Menlo, monospace; font-size: 11.5px; word-break: break-all; }
-  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; white-space: nowrap; background: #e6e9ee; color: #4a5560; }
-  .badge.proj { background: #d8f0ec; color: var(--main); }
-  .badge.dirty { background: #fdecc8; color: var(--warn); }
+:root {
+  --bg: #f4f5f7; --panel: #fff; --line: #e3e5ea; --line2: #cfd3da; --text: #1c2029; --sub: #5f6775; --faint: #8a919e;
+  --accent: #3b5bdb; --accent-bg: #edf1ff; --ok: #1b7f4b; --ok-bg: #e8f6ee; --warn: #9a5b00; --warn-bg: #fff4dc;
+  --bad: #c0362c; --bad-bg: #fdecea; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+h1, h2, h3, p { margin: 0; }
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: 12.5px; background: #eef0f3; padding: 1px 5px; border-radius: 4px; }
 
-  /* 역할 구성 */
-  .setbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 14px; }
-  .setbar .grow { flex: 1; }
-  .layout { display: grid; grid-template-columns: 250px 1fr; gap: 14px; align-items: start; }
-  .side { padding: 8px; }
-  .side h3 { font-size: 12px; color: var(--sub); margin: 10px 8px 4px; font-weight: 600; }
-  .role { padding: 9px 10px; border-radius: 7px; cursor: pointer; border: 1px solid transparent; }
-  .role:hover { background: #f1f5f6; }
-  .role.on { background: #e8f5f2; border-color: #b9e0d9; }
-  .role b { display: block; }
-  .editor { padding: 18px 20px; }
-  .editor h2 { margin: 0 0 2px; font-size: 18px; }
-  .field { margin-top: 16px; }
-  .field > label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 5px; }
-  .field .hint { font-size: 12px; color: var(--sub); margin-top: 4px; }
-  .field .hint.warn { color: var(--warn); }
-  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .editor select, .editor textarea { width: 100%; }
-  .editor textarea { resize: vertical; line-height: 1.5; }
-  @media (max-width: 900px) { .row2 { grid-template-columns: 1fr; gap: 0; } .layout { grid-template-columns: 200px 1fr; } }
-  .seg { display: flex; border: 1px solid #c5ced6; border-radius: 6px; overflow: hidden; }
-  .seg button { flex: 1; background: #fff; color: var(--text); border-radius: 0; border-right: 1px solid #e3e8ec; padding: 7px 4px; font-size: 13px; }
-  .seg button:last-child { border-right: 0; }
-  .seg button.on { background: var(--main); color: #fff; }
-  .seg button.off { color: #b6bec6; text-decoration: line-through; }
+.app { display: grid; grid-template-columns: 228px 1fr; height: 100vh; }
+.nav { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 12px 14px; }
+.brand { padding: 0 8px 18px; }
+.brand b { display: block; font-size: 15px; letter-spacing: -.2px; }
+.brand span { color: var(--faint); font-size: 12px; }
+.nav a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; margin-bottom: 2px; border-radius: 8px; color: var(--sub); text-decoration: none; font-weight: 500; }
+.nav a:hover { background: var(--bg); color: var(--text); }
+.nav a.on { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+.nav a svg { width: 17px; height: 17px; flex: none; }
+.nav a .count { margin-left: auto; font-size: 11.5px; background: var(--bg); color: var(--sub); border-radius: 10px; padding: 0 7px; font-weight: 600; }
+.nav a.on .count { background: #fff; color: var(--accent); }
+.nav .sep { height: 1px; background: var(--line); margin: 10px 8px; }
+.sync { margin-top: auto; padding: 10px; border-radius: 8px; background: var(--bg); font-size: 12px; color: var(--sub); }
+.sync b { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 12px; margin-bottom: 2px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+.dot.off { background: var(--warn); }
 
-  /* 차이 */
-  #diff { margin-top: 14px; }
-  #diff .card { padding: 12px 14px; }
-  pre { background: #fbfcfd; border: 1px solid var(--line); border-radius: 6px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; }
-  .add { background: #e3f6e6; } .del { background: #fde7e7; } .hunk { color: var(--sub); }
+.main { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+.top { background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 28px; display: flex; align-items: center; gap: 10px; }
+.top label { font-size: 12px; color: var(--sub); font-weight: 600; white-space: nowrap; }
+.top input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12.5px; }
+.page { flex: 1; overflow: auto; padding: 26px 28px 60px; }
+.wrap { max-width: 1120px; margin: 0 auto; }
+.head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+.head h1 { font-size: 21px; letter-spacing: -.4px; }
+.head p { color: var(--sub); margin-top: 3px; }
+.head .right { margin-left: auto; display: flex; gap: 8px; }
 
-  /* 위임 기록 */
-  .deleg { padding: 14px 16px; margin-bottom: 12px; }
-  .deleg .head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .deleg .head b { font-size: 15px; }
-  .deleg .head .grow { flex: 1; }
-  .flow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
-  .flow h4 { font-size: 12px; color: var(--sub); margin: 0 0 4px; }
-  .box { background: #fbfcfd; border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; font-size: 13px; white-space: pre-wrap; word-break: break-word; max-height: 130px; overflow: auto; }
-  details { margin-top: 10px; } summary { cursor: pointer; font-size: 13px; font-weight: 600; }
-  details .box { max-height: 360px; margin-top: 6px; }
-  .ok { color: var(--main); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; }
-  .cmp { display: flex; gap: 12px; font-size: 13px; }
+input[type=text], select, textarea { border: 1px solid var(--line2); border-radius: 7px; padding: 8px 10px; background: #fff; width: 100%; outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+input:disabled, select:disabled, textarea:disabled { background: #f6f7f9; color: var(--sub); }
+textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+.btn { border: 1px solid var(--line2); background: #fff; border-radius: 7px; padding: 7px 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: #f6f7f9; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: #324dc0; }
+.btn.small { padding: 4px 10px; font-size: 12.5px; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--bg); color: var(--sub); white-space: nowrap; }
+.badge.accent { background: var(--accent-bg); color: var(--accent); }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.bad { background: var(--bad-bg); color: var(--bad); }
+.path { font-family: var(--mono); font-size: 12px; color: var(--faint); word-break: break-all; }
+.empty { padding: 44px 24px; text-align: center; color: var(--sub); line-height: 1.9; }
+.empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 6px; }
+
+/* 진행 순서 */
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 14px; overflow: hidden; }
+.step { padding: 13px 16px; display: flex; gap: 11px; border-right: 1px solid var(--line); }
+.step:last-child { border-right: 0; }
+.step i { font-style: normal; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--bg); color: var(--sub); font-weight: 700; font-size: 12.5px; display: grid; place-items: center; }
+.step b { display: block; font-size: 13.5px; }
+.step span { color: var(--sub); font-size: 12.5px; line-height: 1.45; display: block; }
+.step.on { background: var(--accent-bg); }
+.step.on i { background: var(--accent); color: #fff; }
+.step.done i { background: var(--ok-bg); color: var(--ok); }
+
+.status { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: 10px; margin-bottom: 14px; border: 1px solid; }
+.status.same { background: var(--ok-bg); border-color: #bfe3cf; color: var(--ok); }
+.status.diff { background: var(--warn-bg); border-color: #f1d9a3; color: var(--warn); }
+.status b { font-weight: 600; }
+.status span { color: var(--text); opacity: .75; flex: 1; }
+
+.split { display: grid; grid-template-columns: 290px 1fr; gap: 14px; align-items: start; }
+.list h3 { font-size: 12px; color: var(--sub); padding: 14px 16px 6px; font-weight: 600; }
+.list h3 small { display: block; font-weight: 400; margin-top: 1px; }
+.role { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 16px; cursor: pointer; border-left: 3px solid transparent; }
+.role:hover { background: var(--bg); }
+.role.on { background: var(--accent-bg); border-left-color: var(--accent); }
+.role b { display: flex; align-items: center; gap: 6px; }
+.role small { color: var(--sub); font-size: 12.5px; }
+.list .none { padding: 4px 16px 10px; color: var(--faint); font-size: 12.5px; }
+
+.editor { padding: 22px 24px 24px; }
+.editor .title { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.editor .title h2 { font-size: 18px; }
+.notice { margin: 12px 0 0; padding: 9px 12px; border-radius: 8px; background: var(--bg); color: var(--sub); font-size: 13px; }
+.field { margin-top: 20px; }
+.field > label { display: block; font-weight: 600; margin-bottom: 2px; }
+.field > .desc { color: var(--sub); font-size: 12.5px; margin-bottom: 7px; }
+.hint { color: var(--sub); font-size: 12.5px; margin-top: 6px; }
+.hint.warn { color: var(--warn); }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; background: #fff; }
+.seg button { border: 0; border-right: 1px solid var(--line2); background: none; white-space: nowrap; padding: 7px 12px; cursor: pointer; font-weight: 500; }
+.seg button:last-child { border-right: 0; }
+.seg button:hover:not(:disabled):not(.on) { background: var(--bg); }
+.seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.seg button:disabled { color: #b9bec8; cursor: not-allowed; background: #f6f7f9; }
+.seg button.on:disabled { background: #a9b5ea; color: #fff; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; }
+.two .hint { max-width: 400px; }
+
+/* 구성 세트 */
+.saveform { padding: 18px 20px; margin-bottom: 14px; }
+.saveform label { display: block; font-weight: 600; margin-bottom: 6px; }
+.saveform .row { display: flex; gap: 10px; }
+.set { margin-bottom: 12px; }
+.set > h3 { padding: 13px 20px; font-size: 15px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+.ver { display: flex; align-items: center; gap: 14px; padding: 11px 20px; border-bottom: 1px solid var(--line); }
+.ver:last-child { border-bottom: 0; }
+.ver .v { font-weight: 700; width: 34px; }
+.ver .t { color: var(--sub); font-size: 12.5px; width: 132px; flex: none; }
+.ver .chips { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 위임 기록 */
+.rec { margin-bottom: 14px; }
+.rec .rh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 13px 20px; border-bottom: 1px solid var(--line); }
+.rec .rh b { font-size: 15px; }
+.rec .rh .meta { margin-left: auto; color: var(--sub); font-size: 12.5px; }
+.flow { display: grid; grid-template-columns: 1fr 1fr 1.3fr; }
+.flow > div { padding: 14px 20px 16px; border-right: 1px solid var(--line); min-width: 0; }
+.flow > div:last-child { border-right: 0; }
+.flow h4 { margin: 0 0 7px; font-size: 12px; color: var(--sub); font-weight: 600; }
+.flow pre, .flow ol { margin: 0; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 190px; overflow: auto; }
+.flow ol { padding-left: 22px; }
+.rec .rf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 20px; border-top: 1px solid var(--line); background: #fafbfc; border-radius: 0 0 12px 12px; font-size: 12.5px; color: var(--sub); }
+.rec .rf .ids { font-family: var(--mono); font-size: 11.5px; }
+.rec .rf .cmp { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+
+/* 가이드 */
+.guide { display: grid; grid-template-columns: 170px 1fr; gap: 24px; align-items: start; }
+.toc { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
+.toc a { color: var(--sub); text-decoration: none; padding: 5px 10px; border-radius: 6px; font-size: 13px; }
+.toc a:hover { background: #e9ebef; color: var(--text); }
+.doc section { padding: 24px 28px; margin-bottom: 14px; }
+.doc h2 { font-size: 17px; margin-bottom: 10px; }
+.doc p, .doc li, .doc td { color: #353b47; }
+.doc p + p { margin-top: 8px; }
+.doc ol { margin: 8px 0 0; padding-left: 20px; }
+.doc li { margin-bottom: 8px; }
+.doc table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+.doc th, .doc td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.doc tr:last-child td { border-bottom: 0; }
+.doc th { font-size: 12px; color: var(--sub); font-weight: 600; white-space: nowrap; }
+.doc td:first-child { font-weight: 600; white-space: nowrap; color: var(--text); }
+.doc pre { background: #f1f2f5; border-radius: 8px; padding: 10px 12px; font: 12.5px/1.6 var(--mono); margin: 8px 0 0; white-space: pre-wrap; }
+
+/* 변경 내용 창 */
+.back { position: fixed; inset: 0; background: rgba(20, 24, 33, .45); display: grid; place-items: center; z-index: 10; }
+.modal { background: #fff; border-radius: 14px; width: min(860px, 92vw); max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.modal header { padding: 18px 22px 12px; }
+.modal header h2 { font-size: 17px; }
+.modal header p { color: var(--sub); margin-top: 3px; }
+.modal .body { overflow: auto; padding: 0 22px; }
+.modal footer { padding: 14px 22px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); }
+.file { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+.file .fh { padding: 9px 12px; background: #fafbfc; border-bottom: 1px solid var(--line); }
+.file .fh b { display: block; font-size: 13px; }
+.file pre { margin: 0; font: 12px/1.6 var(--mono); overflow: auto; }
+.file pre div { padding: 0 12px; white-space: pre-wrap; word-break: break-word; }
+.file pre .add { background: #e6f6ec; color: #135c36; }
+.file pre .del { background: #fdeceb; color: #9c2b23; }
+.file pre .hunk { color: var(--faint); background: #f6f7f9; }
+
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1c2029; color: #fff; padding: 10px 18px; border-radius: 9px; font-weight: 500; z-index: 20; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<header>
-  <div class="top">
-    <h1>오케스트레이션 설정 관리자</h1>
-    <input id="project" title="프로젝트 경로" onkeydown="if(event.key==='Enter')loadAll()">
-    <button class="sub" onclick="loadAll()">프로젝트 열기</button>
+<div class="app">
+  <nav class="nav">
+    <div class="brand"><b>오케스트레이션 설정 관리자</b><span>Claude Code 역할 설정 · 위임 기록</span></div>
+    <a href="#roles" data-page="roles"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3.2 3.3-5 6.5-5s5.7 1.8 6.5 5"/></svg>역할 설정<span class="count" id="n-roles"></span></a>
+    <a href="#sets" data-page="sets"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6.5 10 3l7 3.5-7 3.5-7-3.5ZM3 10l7 3.5 7-3.5M3 13.5 10 17l7-3.5"/></svg>구성 세트<span class="count" id="n-sets"></span></a>
+    <a href="#records" data-page="records"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h12M4 10h12M4 15h8"/></svg>위임 기록<span class="count" id="n-records"></span></a>
+    <div class="sep"></div>
+    <a href="#guide" data-page="guide"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.4M10 14v.2"/></svg>사용 가이드</a>
+    <div class="sync" id="sync"></div>
+  </nav>
+  <div class="main">
+    <div class="top">
+      <label for="project">프로젝트 폴더</label>
+      <input type="text" id="project" spellcheck="false" placeholder="Claude Code를 실행하는 프로젝트 폴더의 전체 경로">
+      <button class="btn" id="open">열기</button>
+    </div>
+    <div class="page"><div class="wrap" id="view"></div></div>
   </div>
-  <div class="tabs">
-    <button class="tab on" id="tab-roles" onclick="showTab('roles')">역할 구성</button>
-    <button class="tab" id="tab-deleg" onclick="showTab('deleg')">위임 기록 <span id="delegCount" class="muted"></span></button>
-  </div>
-</header>
-
-<main>
-<section id="view-roles">
-  <div class="card setbar">
-    <select id="setList"></select>
-    <button class="sub" onclick="loadSet()">구성 불러오기</button>
-    <input id="setName" placeholder="새 구성 이름 (예: 조사 중심)">
-    <button class="sub" onclick="saveSet()">현재 편집 내용을 구성으로 저장</button>
-    <span class="grow"></span>
-    <span id="msg" class="small muted"></span>
-    <button class="sub" onclick="preview()">변경 미리보기</button>
-    <button id="applyBtn" onclick="apply()">프로젝트에 적용</button>
-  </div>
-  <div class="layout">
-    <div class="card side" id="side"></div>
-    <div class="card editor" id="editor"></div>
-  </div>
-  <div id="diff"></div>
-</section>
-
-<section id="view-deleg" hidden>
-  <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px">
-    <span class="muted small">Claude Code에서 역할(서브에이전트)을 호출하면 Hook이 요청·자식 ID·수행·결과를 한 건으로 기록합니다.</span>
-    <span style="flex:1"></span>
-    <button class="sub" onclick="loadDelegations()">새로고침</button>
-  </div>
-  <div id="delegations"></div>
-</section>
-</main>
+</div>
+<div id="modal"></div>
+<div class="toast" id="toast" hidden></div>
 
 <script>
-let roles = [], saved = [], sel = 0, sets = {}, catalog = {aliases: [], models: [], all_efforts: []};
+const S = { project: '', home: '', userDir: '', roles: [], disk: [], sel: 0, pending: [], sets: {}, recs: [], cmp: {},
+            models: { aliases: [], models: [], all_efforts: [], effort_labels: {} } };
 const $ = id => document.getElementById(id);
-const esc = s => (s ?? '').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const api = (path, body) => fetch(path, body ? {method: 'POST', body: JSON.stringify(body)} : {}).then(r => r.json());
-const EFFORT_LABEL = {low: '낮음', medium: '보통', high: '높음', xhigh: '매우 높음', max: '최대'};
-const FIELDS = ['model', 'effort', 'description', 'body'];
-const isProject = r => r.source === '프로젝트';
-const projectRoles = () => roles.filter(isProject);
-const dirty = i => FIELDS.some(k => roles[i][k] !== saved[i][k]);
-const say = t => $('msg').textContent = t;
-
-function showTab(t) {
-  for (const k of ['roles', 'deleg']) { $('view-' + k).hidden = k !== t; $('tab-' + k).classList.toggle('on', k === t); }
-  if (t === 'deleg') loadDelegations();
-}
-
-async function loadAll() {
-  const d = await api('/api/roles?project=' + encodeURIComponent($('project').value));
-  $('project').value = d.project;
-  roles = d.roles;
-  saved = JSON.parse(JSON.stringify(roles));
-  sel = Math.min(sel, Math.max(roles.length - 1, 0));
-  catalog = await api('/api/models');
-  renderSets(await api('/api/sets'));
-  render();
-  loadDelegations();
-  $('diff').innerHTML = '';
-}
-
-// ---------- 모델·추론 단계 (Claude Code 카탈로그와 동기화) ----------
-const modelInfo = id => {
-  const alias = catalog.aliases.find(a => a.id === id);
-  return catalog.models.find(m => m.id === (alias ? alias.target : id));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const api = async (url, body) => {
+  const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  if (!r.ok) throw new Error(url + ' ' + r.status);
+  return r.json();
 };
-function modelOptions(cur) {
-  const opt = (v, label) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
-  const known = ['', 'inherit', ...catalog.aliases.map(a => a.id), ...catalog.models.map(m => m.id)];
-  return (known.includes(cur) ? '' : opt(cur, cur + ' (카탈로그에 없음)'))
-    + opt('', '지정 안 함 (Claude Code 기본 순서)') + opt('inherit', 'inherit — 메인 대화와 같은 모델')
-    + '<optgroup label="별칭 — 새 버전이 나오면 자동으로 따라감">'
-    + catalog.aliases.map(a => opt(a.id, a.id + (modelInfo(a.id) ? ` → 지금은 ${modelInfo(a.id).name}` : ''))).join('') + '</optgroup>'
-    + '<optgroup label="버전 고정">' + catalog.models.map(m => opt(m.id, `${m.name} (${m.id})` + (m.usable ? '' : ` — Claude Code ${m.needs_version} 이상 필요`))).join('') + '</optgroup>';
+const short = p => S.home ? String(p ?? '').split(S.home).join('~') : String(p ?? '');
+const page = () => location.hash.slice(1).split('/')[0] || 'roles';
+let toastTimer;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3200); }
+
+/* ---------- 용어: 모델과 추론 단계의 표시 이름은 여기 한 곳에서만 만든다 ---------- */
+const NO_MODEL = '메인 대화와 같은 모델';
+const NO_EFFORT = '기본값';
+const modelById = id => S.models.models.find(m => m.id === id);
+const aliasOf = v => S.models.aliases.find(a => a.id === v);
+const familyOf = a => (modelById(a.target) || {}).family || a.id[0].toUpperCase() + a.id.slice(1);
+function modelLabel(v) {
+  if (!v || v === 'inherit') return NO_MODEL;
+  const a = aliasOf(v);
+  if (a) return familyOf(a) + ' 최신';
+  return (modelById(v) || {}).name || v;
 }
-function effortBlock(r, ro) {
-  const info = modelInfo(r.model);
-  const supported = info ? info.efforts : catalog.all_efforts;  // 모델을 모르면(inherit 등) 전부 허용
-  const btn = (v, label) => `<button class="${r.effort === v ? 'on' : ''} ${v && !supported.includes(v) ? 'off' : ''}" ${ro ? 'disabled' : ''} onclick="setField('effort','${v}')">${label}</button>`;
-  let hint = info ? (info.efforts.length ? `${info.name} 기본값: ${EFFORT_LABEL[info.default_effort] || info.default_effort}` : `${info.name}은(는) 추론 단계를 지원하지 않습니다.`)
-                  : '모델이 실행 시점에 정해지므로 지원 단계를 미리 알 수 없습니다.';
-  let warn = '';
-  if (r.effort && !catalog.all_efforts.includes(r.effort)) warn = `파일의 값 "${esc(r.effort)}"은(는) 알 수 없는 단계입니다.`;
-  else if (r.effort && !supported.includes(r.effort)) warn = '이 모델이 지원하지 않는 단계입니다. Claude Code가 지원하는 더 낮은 단계로 실행합니다.';
-  return `<div class="seg">${btn('', '기본값')}${catalog.all_efforts.map(e => btn(e, EFFORT_LABEL[e])).join('')}</div>
-    <div class="hint">${esc(hint)}</div>${warn ? `<div class="hint warn">${warn}</div>` : ''}`;
+const runModel = v => { const a = aliasOf(v); return modelById(a ? a.target : v); };  // 실제로 실행될 모델(알 수 없으면 undefined)
+const effortLabel = e => e ? (S.models.effort_labels[e] || e) : NO_EFFORT;
+const roleSummary = r => modelLabel(r.model) + ' · 추론 ' + effortLabel(r.effort);
+const isProject = r => r.source === '프로젝트';
+const FIELDS = ['model', 'effort', 'description', 'body'];
+const changed = (r, i) => S.disk[i] && FIELDS.some(k => (r[k] || '') !== (S.disk[i][k] || ''));
+
+/* ---------- 데이터 ---------- */
+async function loadProject(project) {
+  const d = await api('/api/roles' + (project ? '?project=' + encodeURIComponent(project) : ''));
+  Object.assign(S, { project: d.project, home: d.home, userDir: d.user_dir, roles: d.roles, disk: JSON.parse(JSON.stringify(d.roles)), cmp: {} });
+  if (S.sel >= S.roles.length) S.sel = 0;
+  $('project').value = short(d.project);
+  [S.models, S.sets, S.recs] = await Promise.all([api('/api/models'), api('/api/sets'), api('/api/delegations?project=' + encodeURIComponent(d.project))]);
+  await refreshPending();
+  renderChrome(); render();
+}
+async function refreshPending() {
+  S.pending = S.roles.some(isProject) ? await api('/api/preview', { project: S.project, roles: S.roles }) : [];
+}
+let previewTimer;
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => { await refreshPending(); if (page() === 'roles') renderStatus(); }, 350);
+}
+const mySets = () => Object.entries(S.sets).map(([name, vs]) => [name, vs.filter(v => v.project === S.project)]).filter(([, vs]) => vs.length);
+
+/* ---------- 공통 틀 ---------- */
+function renderChrome() {
+  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.page === page()));
+  $('n-roles').textContent = S.roles.length || '';
+  $('n-sets').textContent = mySets().reduce((n, [, vs]) => n + vs.length, 0) || '';
+  $('n-records').textContent = S.recs.length || '';
+  const m = S.models;
+  $('sync').innerHTML = m.synced
+    ? `<b><span class="dot"></span>모델 목록 동기화됨</b>Claude Code ${esc(m.claude_version || '')}<br>${esc(m.fetched_at)} 갱신`
+    : `<b><span class="dot off"></span>모델 목록을 찾지 못함</b>Claude Code를 한 번 실행하면 계정의 모델 목록을 가져옵니다.`;
+}
+function render() {
+  ({ roles: renderRoles, sets: renderSets, records: renderRecords, guide: renderGuide }[page()] || renderRoles)();
 }
 
-// ---------- 화면 ----------
-function render() { renderSide(); renderEditor(); }
+/* ---------- 역할 설정 ---------- */
+function renderRoles() {
+  if (!S.roles.length) {
+    $('view').innerHTML = `<div class="head"><div><h1>역할 설정</h1></div></div><div class="card empty"><b>이 폴더에는 역할이 없습니다</b>
+      <span class="path">${esc(short(S.project))}/.claude/agents</span> 폴더에 역할 파일(.md)이 있어야 합니다.<br>위쪽 프로젝트 폴더 경로를 확인하거나 <a href="#guide">사용 가이드</a>를 참고하세요.</div>`;
+    return;
+  }
+  $('view').innerHTML = `
+    <div class="head"><div><h1>역할 설정</h1><p>역할마다 사용할 모델, 추론 단계, 지침을 정하고 프로젝트에 적용합니다.</p></div></div>
+    <div class="card steps" id="steps"></div>
+    <div id="status"></div>
+    <div class="split"><div class="card list" id="side"></div><div class="card editor" id="editor"></div></div>`;
+  renderStatus(); renderSide(); renderEditor();
+}
+function renderStatus() {
+  const n = S.pending.length, on = n ? 2 : S.recs.length ? 4 : 3;
+  const steps = [['역할 편집', '아래에서 역할을 고르고 모델·추론 단계·지침을 바꿉니다.'],
+                 ['변경 확인 후 적용', '무엇이 바뀌는지 본 뒤 프로젝트 파일에 씁니다.'],
+                 ['Claude Code에서 역할 호출', '프로젝트 폴더에서 Claude Code를 새로 시작해 역할에 일을 맡깁니다.'],
+                 ['위임 기록 확인', '요청·수행·결과가 <a href="#records">위임 기록</a>에 쌓입니다.']];
+  $('steps').innerHTML = steps.map(([t, d], i) => `<div class="step ${i + 1 === on ? 'on' : i + 1 < on ? 'done' : ''}"><i>${i + 1 < on ? '✓' : i + 1}</i><div><b>${t}</b><span>${d}</span></div></div>`).join('');
+  $('status').innerHTML = n
+    ? `<div class="status diff"><b>적용하지 않은 변경이 있습니다</b><span>파일 ${n}개가 바뀝니다. 적용하기 전까지 프로젝트 파일은 그대로입니다.</span>
+       <button class="btn small" onclick="discard()">되돌리기</button><button class="btn primary small" onclick="openDiff()">변경 내용 확인</button></div>`
+    : `<div class="status same"><b>프로젝트 파일과 같습니다</b><span>화면의 설정이 모두 프로젝트에 적용되어 있습니다.</span></div>`;
+}
 function renderSide() {
-  const item = (r, i) => `<div class="role ${i === sel ? 'on' : ''}" onclick="sel=${i};render()">
-      <b>${esc(r.name)} ${dirty(i) ? '<span class="badge dirty">수정됨</span>' : ''}</b>
-      <span class="small muted">${esc(r.model || '모델 미지정')}${r.effort ? ' · ' + esc(EFFORT_LABEL[r.effort] || r.effort) : ''}</span></div>`;
-  const group = (title, pred) => { const h = roles.map((r, i) => pred(r) ? item(r, i) : '').join(''); return `<h3>${title}</h3>` + (h || '<div class="small muted" style="padding:4px 8px">없음</div>'); };
-  $('side').innerHTML = group('프로젝트 역할', isProject) + group('개인 공통 역할 (읽기 전용)', r => !isProject(r));
-  const n = roles.filter((_, i) => dirty(i)).length;
-  $('applyBtn').textContent = n ? `프로젝트에 적용 (${n})` : '프로젝트에 적용';
-  if ($('revertBtn')) $('revertBtn').disabled = !dirty(sel);
+  const group = (title, dir, pick) => {
+    const items = S.roles.map((r, i) => [r, i]).filter(([r]) => pick(r));
+    return `<h3>${title}<small class="path">${esc(short(dir))}</small></h3>` + (items.length ? items.map(([r, i]) =>
+      `<button class="role ${i === S.sel ? 'on' : ''}" onclick="selectRole(${i})"><b>${esc(r.name)}${changed(r, i) ? '<span class="badge warn">수정됨</span>' : ''}</b><small>${esc(roleSummary(r))}</small></button>`).join('')
+      : `<div class="none">역할 파일이 없습니다.</div>`);
+  };
+  $('side').innerHTML = group('프로젝트 역할', S.project + '/.claude/agents', isProject) + group('개인 공통 역할', S.userDir, r => !isProject(r)) + '<div style="height:8px"></div>';
 }
 function renderEditor() {
-  const r = roles[sel];
-  if (!r) return $('editor').innerHTML = '<span class="muted">이 프로젝트에 역할 파일(.claude/agents/*.md)이 없습니다.</span>';
-  const ro = isProject(r) ? '' : 'disabled';
+  const r = S.roles[S.sel], ro = !isProject(r), dis = ro ? 'disabled' : '';
+  const m = S.models, known = new Set(['', 'inherit', ...m.aliases.map(a => a.id), ...m.models.map(x => x.id)]);
+  const opt = (v, label, off) => `<option value="${esc(v)}" ${v === (r.model || '') ? 'selected' : ''} ${off ? 'disabled' : ''}>${esc(label)}</option>`;
+  const run = runModel(r.model), a = aliasOf(r.model);
+  let modelHint = '메인 대화에서 쓰고 있는 모델을 그대로 사용합니다.';
+  if (a) modelHint = (run ? `현재 실행 모델: <b>${esc(run.name)}</b>. ` : '') + '새 버전이 나오면 자동으로 그 버전을 사용합니다.';
+  else if (run) modelHint = `항상 <b>${esc(run.name)}</b> 버전으로 실행됩니다. 새 버전이 나와도 바뀌지 않습니다.`;
+  else if (r.model && r.model !== 'inherit') modelHint = '모델 목록에 없는 값입니다. 파일에 적힌 그대로 Claude Code에 전달됩니다.';
+  const supported = run ? run.efforts : m.all_efforts;
+  const effBtn = (v, label) => `<button class="${(r.effort || '') === v ? 'on' : ''}" ${ro || (v && !supported.includes(v)) ? 'disabled' : ''} onclick="setField('effort','${v}',true)">${esc(label)}</button>`;
+  let effHint = r.effort ? `이 역할은 항상 <b>${esc(effortLabel(r.effort))}</b> 단계로 추론합니다.` : '메인 대화의 추론 단계를 그대로 따릅니다.', effWarn = false;
+  if (run && !run.efforts.length) effHint = `${esc(run.name)} 모델은 추론 단계를 조절할 수 없습니다.`;
+  else if (run && r.effort && !run.efforts.includes(r.effort)) { effWarn = true; effHint = `${esc(run.name)} 모델은 ${esc(effortLabel(r.effort))} 단계를 지원하지 않아, 지원하는 가장 높은 단계로 낮춰 실행됩니다.`; }
+  else if (run && run.efforts.length < m.all_efforts.length) effHint += ` 흐리게 표시된 단계는 ${esc(run.name)} 모델이 지원하지 않습니다.`;
   $('editor').innerHTML = `
-    <h2>${esc(r.name)} <span class="badge ${ro ? '' : 'proj'}">${r.source}</span> ${ro ? '<span class="badge">읽기 전용</span>' : ''}</h2>
-    <div class="mono muted">${esc(r.path)}</div>
-    <div class="row2">
-      <div class="field"><label>모델</label>
-        <select ${ro} onchange="setField('model', this.value)">${modelOptions(r.model)}</select>
-        <div class="hint">${catalog.synced ? `Claude Code 모델 카탈로그와 동기화됨 (${esc(catalog.fetched_at)} 기준, 모델 ${catalog.models.length}개${catalog.claude_version ? ', Claude Code ' + esc(catalog.claude_version) : ''})` : 'Claude Code 모델 카탈로그를 찾지 못해 별칭만 표시합니다.'}</div></div>
-      <div class="field"><label>추론 단계 (effort)</label>${effortBlock(r, ro)}</div>
+    <div class="title"><h2>${esc(r.name)}</h2><span class="badge ${ro ? '' : 'accent'}">${ro ? '개인 공통 역할' : '프로젝트 역할'}</span></div>
+    <div class="path">${esc(short(r.path))}</div>
+    ${ro ? '<div class="notice">개인 공통 역할은 모든 프로젝트가 함께 쓰는 파일이라 이 화면에서는 읽기만 할 수 있습니다.</div>' : ''}
+    <div class="two">
+      <div class="field"><label>모델</label><div class="desc">이 역할이 일할 때 사용할 모델</div>
+        <select ${dis} onchange="setField('model',this.value,true)">
+          ${opt('', NO_MODEL)}${r.model === 'inherit' ? opt('inherit', NO_MODEL) : ''}
+          <optgroup label="항상 최신 버전">${m.aliases.map(x => opt(x.id, modelLabel(x.id))).join('')}</optgroup>
+          ${m.models.length ? `<optgroup label="버전 고정">${m.models.map(x => opt(x.id, x.name + (x.usable ? '' : ` (Claude Code ${x.needs_version} 이상 필요)`), !x.usable)).join('')}</optgroup>` : ''}
+          ${known.has(r.model || '') ? '' : `<optgroup label="파일에 적힌 값">${opt(r.model, r.model)}</optgroup>`}
+        </select>
+        <div class="hint">${modelHint}</div></div>
+      <div class="field"><label>추론 단계</label><div class="desc">답하기 전에 얼마나 깊이 생각할지. 높을수록 느리고 비용이 큽니다.</div>
+        <div class="seg">${effBtn('', NO_EFFORT)}${m.all_efforts.map(e => effBtn(e, effortLabel(e))).join('')}</div>
+        <div class="hint ${effWarn ? 'warn' : ''}">${effHint}</div></div>
     </div>
-    <div class="field"><label>위임 설명 (description)</label>
-      <textarea rows="2" ${ro} oninput="setField('description', this.value, true)">${esc(r.description)}</textarea>
-      <div class="hint">오케스트레이터가 어떤 요청을 이 역할에 맡길지 판단할 때 읽는 문장입니다.</div></div>
-    <div class="field"><label>지침</label>
-      <textarea rows="12" ${ro} oninput="setField('body', this.value, true)">${esc(r.body)}</textarea></div>
-    ${ro ? '' : `<div class="field"><button class="sub" id="revertBtn" ${dirty(sel) ? '' : 'disabled'} onclick="revert()">이 역할의 수정 되돌리기</button></div>`}`;
+    <div class="field"><label>역할 설명</label><div class="desc">Claude Code가 어떤 일을 이 역할에 맡길지 판단할 때 읽는 한 줄 설명</div>
+      <input type="text" ${dis} value="${esc(r.description)}" oninput="setField('description',this.value)"></div>
+    <div class="field"><label>지침</label><div class="desc">역할이 일을 시작할 때 받는 지시문. 해야 할 일, 지켜야 할 규칙, 보고 형식을 적습니다.</div>
+      <textarea rows="13" ${dis} oninput="setField('body',this.value)">${esc(r.body)}</textarea></div>`;
+}
+function selectRole(i) { S.sel = i; renderSide(); renderEditor(); }
+function setField(key, value, redraw) {
+  S.roles[S.sel][key] = value;
+  renderSide(); if (redraw) renderEditor();
+  schedulePreview();
+}
+async function discard() {
+  S.roles = JSON.parse(JSON.stringify(S.disk));
+  await refreshPending(); render(); toast('프로젝트 파일의 내용으로 되돌렸습니다.');
 }
 
-function setField(key, value, typing) {
-  roles[sel][key] = value;
-  typing ? renderSide() : render();   // 입력 중에는 포커스를 잃지 않게 편집 영역을 다시 그리지 않는다
+/* ---------- 변경 내용 확인 · 적용 ---------- */
+async function openDiff() {
+  clearTimeout(previewTimer); await refreshPending();
+  if (!S.pending.length) { renderStatus(); return toast('적용할 변경이 없습니다.'); }
+  const line = l => `<div class="${l.startsWith('@@') ? 'hunk' : l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}">${esc(l) || ' '}</div>`;
+  $('modal').innerHTML = `<div class="back" onclick="if(event.target===this)closeModal()"><div class="modal">
+    <header><h2>변경 내용 확인</h2><p>적용하면 아래 파일 ${S.pending.length}개가 바뀝니다. 초록색은 추가되는 줄, 빨간색은 지워지는 줄입니다.</p></header>
+    <div class="body">${S.pending.map(f => {
+      const role = S.roles.find(r => r.path === f.path);
+      return `<div class="file"><div class="fh"><b>${role ? esc(role.name) + ' 역할' : '위임 기록 수집 설정 추가 (처음 한 번만)'}</b><span class="path">${esc(short(f.path))}</span></div>
+        <pre>${f.diff.split('\n').filter(l => l && !l.startsWith('---') && !l.startsWith('+++')).map(l => line(short(l))).join('')}</pre></div>`; }).join('')}</div>
+    <footer><button class="btn" onclick="closeModal()">취소</button><button class="btn primary" onclick="applyNow()">프로젝트에 적용</button></footer></div></div>`;
 }
-function revert() { Object.assign(roles[sel], JSON.parse(JSON.stringify(saved[sel]))); render(); }
+function closeModal() { $('modal').innerHTML = ''; }
+async function applyNow() {
+  const res = await api('/api/apply', { project: S.project, roles: S.roles });
+  closeModal(); await loadProject(S.project);
+  toast(`파일 ${res.written.length}개에 적용했습니다. 새로 시작하는 Claude Code 세션부터 반영됩니다.`);
+}
 
-// ---------- 구성 세트 ----------
-function renderSets(s) {
-  sets = s;
-  const opts = Object.entries(s).flatMap(([name, vs]) => vs.map(v => `<option value="${esc(name)}|${v.version}">${esc(name)} v${v.version} · ${v.saved_at}</option>`));
-  $('setList').innerHTML = opts.reverse().join('') || '<option value="">저장된 구성 없음</option>';
+/* ---------- 구성 세트 ---------- */
+function renderSets() {
+  const sets = mySets();
+  $('view').innerHTML = `
+    <div class="head"><div><h1>구성 세트</h1><p>지금 화면의 역할 설정 전체를 이름 붙여 저장해 두고, 필요할 때 다시 불러옵니다.</p></div></div>
+    <div class="card saveform"><label for="setname">현재 역할 설정을 세트로 저장</label>
+      <div class="row"><input type="text" id="setname" list="setnames" placeholder="예: 빠른 조사용, 꼼꼼한 리뷰용" onkeydown="if(event.key==='Enter')saveSet()">
+        <datalist id="setnames">${sets.map(([n]) => `<option value="${esc(n)}">`).join('')}</datalist>
+        <button class="btn primary" onclick="saveSet()">저장</button></div>
+      <div class="hint">같은 이름으로 저장하면 덮어쓰지 않고 새 버전이 쌓입니다. 저장만으로는 프로젝트 파일이 바뀌지 않습니다.</div></div>
+    ${sets.length ? sets.map(([name, vs]) => `<div class="card set"><h3>${esc(name)}<span class="badge">버전 ${vs.length}개</span></h3>
+      ${[...vs].reverse().map(v => `<div class="ver"><span class="v">v${v.version}</span><span class="t">${esc(v.saved_at)}</span>
+        <span class="chips">${v.roles.filter(isProject).map(r => `<span class="badge">${esc(r.name)} · ${esc(roleSummary(r))}</span>`).join('')}</span>
+        <button class="btn small" data-name="${esc(name)}" onclick="loadSet(this.dataset.name,${v.version})">불러오기</button></div>`).join('')}</div>`).join('')
+      : `<div class="card empty"><b>저장된 구성 세트가 없습니다</b>역할 설정을 원하는 상태로 맞춘 뒤 위에서 이름을 붙여 저장해 보세요.</div>`}`;
 }
 async function saveSet() {
-  const name = $('setName').value.trim();
-  if (!name) return say('구성 이름을 입력하세요.');
-  const r = await api('/api/sets', {name, project: $('project').value, roles: projectRoles()});
-  renderSets(await api('/api/sets'));
-  $('setName').value = '';
-  say(`저장됨: ${r.name} v${r.version} (파일에는 아직 적용 전)`);
+  const name = $('setname').value.trim();
+  if (!name) { $('setname').focus(); return toast('세트 이름을 입력하세요.'); }
+  const res = await api('/api/sets', { name, project: S.project, roles: S.roles });
+  S.sets = await api('/api/sets'); renderChrome(); renderSets();
+  toast(`'${res.name}' 세트를 v${res.version} 버전으로 저장했습니다.`);
 }
-function loadSet() {
-  const [name, ver] = $('setList').value.split('|');
-  if (!name) return;
-  const v = sets[name].find(x => x.version == ver);
-  for (const sr of v.roles) {
-    const r = roles.find(x => x.path === sr.path);
-    if (r) Object.assign(r, {model: sr.model, effort: sr.effort ?? r.effort, description: sr.description, body: sr.body});
-  }
-  render();
-  say(`불러옴: ${name} v${ver} — 미리보기로 차이를 확인하세요`);
+async function loadSet(name, version) {
+  const v = S.sets[name].find(x => x.version === version);
+  let n = 0;
+  S.roles.forEach(r => { const s = v.roles.find(x => x.path === r.path); if (s && isProject(r)) { FIELDS.forEach(k => r[k] = s[k] || ''); n++; } });
+  await refreshPending(); location.hash = '#roles';
+  toast(`'${name}' v${version} 세트를 불러왔습니다. ` + (S.pending.length ? '변경 내용을 확인하고 적용하세요.' : '프로젝트 파일과 같은 내용입니다.'));
 }
 
-// ---------- 미리보기 · 적용 ----------
-async function preview() {
-  const d = await api('/api/preview', {project: $('project').value, roles: projectRoles()});
-  $('diff').innerHTML = '<div class="card"><b>적용하면 바뀌는 파일 ' + d.length + '개</b>' + (d.length ? d.map(f => '<pre>' + f.diff.split('\n').map(l =>
-      `<span class="${l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : l.startsWith('@') ? 'hunk' : ''}">${esc(l)}</span>`).join('\n') + '</pre>').join('')
-    : '<pre id="nodiff">변경 없음: 현재 파일이 이 구성과 같습니다.</pre>') + '</div>';
-  say(`미리보기: 바뀔 파일 ${d.length}개`);
-  $('diff').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+/* ---------- 위임 기록 ---------- */
+function renderRecords() {
+  $('view').innerHTML = `
+    <div class="head"><div><h1>위임 기록</h1><p>Claude Code가 역할에 일을 맡길 때마다 요청, 수행한 작업, 결과가 한 건씩 기록됩니다.</p></div>
+      <div class="right">${S.recs.length ? '<button class="btn" onclick="compareAll()">전체 원문 대조</button>' : ''}<button class="btn" onclick="reloadRecs()">새로 고침</button></div></div>
+    ${S.recs.length ? S.recs.map(recCard).join('') : `<div class="card empty"><b>아직 위임 기록이 없습니다</b>
+      1. <a href="#roles">역할 설정</a>에서 변경 내용을 한 번 적용합니다. 기록 수집 설정이 함께 들어갑니다.<br>
+      2. 프로젝트 폴더에서 Claude Code를 새로 시작하고 <code>researcher 역할에게 calc.py 구조를 조사시켜 줘</code>처럼 요청합니다.<br>
+      3. 이 화면에서 새로 고침을 누릅니다.</div>`}`;
 }
-async function apply() {
-  const r = await api('/api/apply', {project: $('project').value, roles: projectRoles()});
-  await loadAll();
-  say(r.written.length ? `적용됨: 파일 ${r.written.length}개 수정` : '적용됨: 수정된 파일 0개 (이미 같은 내용)');
+function recCard(r) {
+  const c = S.cmp[r.id], mark = (ok, t) => `<span class="badge ${ok ? 'ok' : 'bad'}">${t} ${ok ? '일치' : '불일치'}</span>`;
+  const acts = r.actions || [];
+  return `<div class="card rec">
+    <div class="rh"><b>${esc(r.role || '역할 미상')}</b><span class="badge accent">${esc(r.model ? modelLabel(r.model) : '모델 확인 불가')}</span>
+      <span class="badge">추론 ${esc(r.effort ? effortLabel(r.effort) : '확인 불가')}</span><span class="meta">${esc(r.time)}</span></div>
+    <div class="flow"><div><h4>① 요청</h4><pre>${esc(short(r.request))}</pre></div>
+      <div><h4>② 수행한 작업${acts.length ? ` (${acts.length}건)` : ''}</h4>${acts.length ? `<ol>${acts.map(a => `<li>${esc(short(a))}</li>`).join('')}</ol>` : '<pre>기록된 도구 사용이 없습니다.</pre>'}</div>
+      <div><h4>③ 결과</h4><pre>${esc(short(r.result))}</pre></div></div>
+    <div class="rf"><span class="ids">세션 ${esc((r.session_id || '').slice(0, 8))} · 자식 ID ${esc(r.child_id || '확인 불가')}</span>
+      <span class="cmp">${c ? (c.error ? '<span class="badge bad">세션 원문을 찾을 수 없음</span>' : '세션 원문 대조 ' + mark(c.match.request, '요청') + mark(c.match.role, '역할') + mark(c.match.result, '결과'))
+        : `<button class="btn small" onclick="compare('${esc(r.id)}')">세션 원문과 대조</button>`}</span></div></div>`;
+}
+async function fetchCmp(id) {
+  try { const c = await api(`/api/raw?project=${encodeURIComponent(S.project)}&id=${encodeURIComponent(id)}`); S.cmp[id] = c.raw.request === null ? { error: true } : c; }
+  catch { S.cmp[id] = { error: true }; }
+}
+async function compare(id) { await fetchCmp(id); renderRecords(); }
+async function compareAll() {
+  await Promise.all(S.recs.map(r => fetchCmp(r.id))); renderRecords();
+  const ok = S.recs.filter(r => { const c = S.cmp[r.id]; return !c.error && c.match.request && c.match.role && c.match.result; }).length;
+  toast(`기록 ${S.recs.length}건 중 ${ok}건이 세션 원문과 일치합니다.`);
+}
+async function reloadRecs() { S.recs = await api('/api/delegations?project=' + encodeURIComponent(S.project)); renderChrome(); renderRecords(); toast('위임 기록을 새로 불러왔습니다.'); }
+
+/* ---------- 사용 가이드 ---------- */
+function renderGuide() {
+  const m = S.models;
+  $('view').innerHTML = `
+    <div class="head"><div><h1>사용 가이드</h1><p>처음이라면 '빠른 시작' 네 단계만 따라 하면 됩니다.</p></div></div>
+    <div class="guide"><div class="toc">${[['g-what', '이 프로그램은'], ['g-start', '빠른 시작'], ['g-screens', '화면별 설명'], ['g-model', '모델과 추론 단계'], ['g-terms', '용어'], ['g-faq', '문제 해결']]
+      .map(([id, t]) => `<a href="#guide/${id}" onclick="event.preventDefault();document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</div>
+    <div class="doc">
+    <section class="card" id="g-what"><h2>이 프로그램은</h2>
+      <p>Claude Code에는 일을 나눠 맡길 수 있는 <b>역할</b>(서브에이전트)을 둘 수 있습니다. 역할은 프로젝트의 <code>.claude/agents</code> 폴더에 파일로 저장됩니다. 이 프로그램을 쓰면 그 파일을 직접 열지 않고 화면에서 고치고, 바뀌는 내용을 확인한 뒤 적용할 수 있습니다.</p>
+      <p>적용한 뒤 Claude Code가 역할에 일을 맡기면 무엇을 요청했고, 역할이 무엇을 했고, 어떤 결과를 돌려줬는지가 <b>위임 기록</b>으로 남습니다.</p></section>
+    <section class="card" id="g-start"><h2>빠른 시작</h2><ol>
+      <li><b>프로젝트 폴더 열기</b><br>화면 위쪽에 Claude Code를 실행하는 프로젝트 폴더의 전체 경로를 넣고 <b>열기</b>를 누릅니다. 처음에는 함께 들어 있는 예제 프로젝트가 열려 있습니다.</li>
+      <li><b>역할 편집</b><br><a href="#roles">역할 설정</a>에서 왼쪽 목록의 역할을 고르고 모델, 추론 단계, 역할 설명, 지침을 바꿉니다. 바꾼 역할에는 '수정됨' 표시가 붙습니다. 이 단계에서는 아직 파일이 바뀌지 않습니다.</li>
+      <li><b>변경 확인 후 적용</b><br>노란 알림줄의 <b>변경 내용 확인</b>을 눌러 파일별로 추가·삭제되는 줄을 본 뒤 <b>프로젝트에 적용</b>을 누릅니다. 처음 적용할 때는 위임 기록을 모으는 설정(<code>.claude/settings.json</code>의 Hook)이 한 번 함께 추가됩니다.</li>
+      <li><b>역할 호출하고 기록 보기</b><br>프로젝트 폴더에서 Claude Code를 새로 시작하고 역할에 일을 맡깁니다. 그다음 <a href="#records">위임 기록</a>에서 <b>새로 고침</b>을 누르면 기록이 보입니다.
+        <pre>cd ${S.project.startsWith(S.home + '/') ? '~/"' + esc(S.project.slice(S.home.length + 1)) : '"' + esc(S.project)}"\nclaude\n\n> researcher 역할에게 calc.py 구조를 조사시켜 줘</pre></li></ol></section>
+    <section class="card" id="g-screens"><h2>화면별 설명</h2><table>
+      <tr><td>역할 설정</td><td>역할의 모델·추론 단계·역할 설명·지침을 편집합니다. 위쪽 알림줄이 초록색이면 화면과 프로젝트 파일이 같고, 노란색이면 아직 적용하지 않은 변경이 있습니다. <b>되돌리기</b>는 편집한 내용을 버리고 파일의 내용으로 돌아갑니다. 같은 내용을 다시 적용해도 파일은 다시 쓰이지 않습니다.</td></tr>
+      <tr><td>구성 세트</td><td>지금 화면의 역할 설정 전체를 이름 붙여 저장합니다. 같은 이름으로 저장하면 v1, v2처럼 버전이 쌓입니다. <b>불러오기</b>는 화면의 편집 내용만 바꾸므로, 파일에 반영하려면 역할 설정에서 적용해야 합니다. 프로그램을 껐다 켜도 세트는 남아 있습니다.</td></tr>
+      <tr><td>위임 기록</td><td>위임 한 건마다 ① 요청 ② 수행한 작업 ③ 결과를 보여 줍니다. 실제로 실행된 모델과 추론 단계, 세션과 자식 ID도 함께 표시됩니다. <b>세션 원문과 대조</b>는 Claude Code가 남긴 세션 원문에서 같은 호출을 찾아 요청·역할·결과가 기록과 같은지 확인합니다.</td></tr></table></section>
+    <section class="card" id="g-model"><h2>모델과 추론 단계</h2>
+      <p>모델 목록은 Claude Code가 계정에 맞춰 받아 두는 목록을 그대로 읽어 옵니다. Claude Code가 목록을 갱신하면 이 화면도 따라 바뀌며, 현재 기준은 왼쪽 아래에 표시됩니다.</p>
+      <table><tr><th>모델 선택</th><th>뜻</th></tr>
+      <tr><td>${NO_MODEL}</td><td>역할에 모델을 따로 정하지 않습니다. 메인 대화에서 쓰는 모델로 실행됩니다.</td></tr>
+      <tr><td>항상 최신 버전</td><td>${esc(m.aliases.map(a => modelLabel(a.id)).join(', '))}. 그 계열의 가장 새 버전으로 실행되고, 새 버전이 나오면 자동으로 따라갑니다.</td></tr>
+      <tr><td>버전 고정</td><td>고른 버전으로만 실행됩니다. 결과를 일정하게 유지하고 싶을 때 씁니다.</td></tr></table>
+      <p style="margin-top:14px"><b>추론 단계</b>는 역할이 답하기 전에 얼마나 깊이 생각할지를 정합니다. 낮은 쪽부터 <b>${esc(m.all_efforts.map(effortLabel).join(' → '))}</b> 순서이고, 이름은 Claude Code에 나오는 그대로입니다. 높을수록 어려운 일을 잘하지만 느리고 비용이 큽니다. <b>${NO_EFFORT}</b>을 고르면 메인 대화의 추론 단계를 따릅니다. 모델이 지원하지 않는 단계는 흐리게 표시되어 고를 수 없습니다.</p></section>
+    <section class="card" id="g-terms"><h2>용어</h2><table>
+      <tr><td>역할</td><td>Claude Code의 서브에이전트. 정해진 지침과 모델로 맡은 일만 하고 결과를 돌려줍니다.</td></tr>
+      <tr><td>프로젝트 역할</td><td>프로젝트의 <code>.claude/agents</code>에 있는 역할. 이 프로젝트에서만 쓰이며 이 프로그램에서 편집합니다.</td></tr>
+      <tr><td>개인 공통 역할</td><td><code>~/.claude/agents</code>에 있는 역할. 모든 프로젝트에서 쓰이며 이 프로그램에서는 읽기만 합니다.</td></tr>
+      <tr><td>역할 설명</td><td>Claude Code가 어떤 일을 이 역할에 맡길지 판단할 때 읽는 한 줄 설명.</td></tr>
+      <tr><td>지침</td><td>역할이 일을 시작할 때 받는 지시문.</td></tr>
+      <tr><td>적용</td><td>화면에서 편집한 내용을 프로젝트 파일에 쓰는 것.</td></tr>
+      <tr><td>구성 세트</td><td>역할 설정 전체를 이름과 버전으로 저장해 둔 것.</td></tr>
+      <tr><td>위임</td><td>메인 대화가 역할에 일을 맡기는 것. 맡아서 실행된 쪽을 자식이라 하고 자식 ID로 구분합니다.</td></tr>
+      <tr><td>세션 원문</td><td>Claude Code가 대화 내용을 그대로 저장해 두는 파일. 위임 기록이 맞는지 대조하는 기준입니다.</td></tr></table></section>
+    <section class="card" id="g-faq"><h2>문제 해결</h2><table>
+      <tr><td>위임 기록이 안 생겨요</td><td>역할 설정에서 한 번 이상 적용했는지 확인하세요. 기록 수집 설정은 적용할 때 들어가며, 그 뒤에 <b>새로 시작한</b> Claude Code 세션부터 기록됩니다. 이 화면의 프로젝트 폴더와 Claude Code를 실행한 폴더가 같아야 합니다.</td></tr>
+      <tr><td>바꾼 모델로 실행되지 않아요</td><td>적용 전에 시작한 세션은 예전 설정을 씁니다. Claude Code를 새로 시작하세요. 실제 실행 모델은 위임 기록의 모델 표시로 확인할 수 있습니다.</td></tr>
+      <tr><td>모델 목록을 찾지 못한다고 나와요</td><td>이 컴퓨터에서 Claude Code를 한 번 실행해 로그인하면 목록이 생깁니다. 그 전에는 '항상 최신 버전' 항목만 고를 수 있습니다.</td></tr>
+      <tr><td>역할이 하나도 안 보여요</td><td>프로젝트 폴더 경로가 맞는지, 그 안에 <code>.claude/agents/이름.md</code> 파일이 있는지 확인하세요. 이 프로그램은 새 역할 파일을 만들지 않으므로 Claude Code의 <code>/agents</code>로 먼저 만들어 주세요.</td></tr></table></section>
+    </div></div>`;
 }
 
-// ---------- 위임 기록 ----------
-async function loadDelegations() {
-  const d = await api('/api/delegations?project=' + encodeURIComponent($('project').value));
-  $('delegCount').textContent = d.length ? `(${d.length})` : '';
-  $('delegations').innerHTML = d.map(r => `<div class="card deleg">
-    <div class="head"><b>${esc(r.role)}</b>
-      <span class="badge proj">${r.model ? esc(r.model) : '모델 확인 불가'}${r.effort ? ' · 추론 ' + esc(EFFORT_LABEL[r.effort] || r.effort) : ''}</span>
-      <span class="small muted">${esc(r.time)} · 세션 ${esc((r.session_id || '').slice(0, 8))}</span>
-      <span class="small">자식 ID <span class="mono">${r.child_id ? esc(r.child_id) : '<span class="bad">연결 불가</span>'}</span></span>
-      <span class="grow"></span>
-      <span id="raw-${r.id}"><button class="sub" onclick="compare('${r.id}')">원문과 대조</button></span></div>
-    <div class="flow">
-      <div><h4>위임 요청</h4><div class="box">${esc(r.request)}</div></div>
-      <div><h4>수행 (도구 호출 ${(r.actions || []).length}건)</h4><div class="box mono">${(r.actions || []).map(esc).join('\n') || '도구 호출 없음'}</div></div>
-    </div>
-    <details><summary>반환 결과 보기</summary><div class="box">${esc(r.result)}</div></details></div>`).join('')
-    || '<div class="card deleg muted">위임 기록이 없습니다. 구성을 적용한 뒤 Claude Code에서 역할을 호출하세요.</div>';
-}
-async function compare(id) {
-  const c = await api(`/api/raw?project=${encodeURIComponent($('project').value)}&id=${id}`);
-  const mark = (k, label) => `<span>${label} <span class="${c.match[k] ? 'ok' : 'bad'}">${c.match[k] ? '일치' : '불일치'}</span></span>`;
-  $('raw-' + id).innerHTML = '<span class="cmp"><span class="muted">세션 원문 대조:</span>' + mark('request', '요청') + mark('role', '역할') + mark('result', '결과') + '</span>';
-}
-
-loadAll();
+/* ---------- 시작 ---------- */
+const openProject = () => loadProject($('project').value.trim().replace(/^~/, S.home)).then(() => toast('프로젝트 폴더를 열었습니다.'), () => toast('폴더를 열지 못했습니다. 경로를 확인하세요.'));
+$('open').onclick = openProject;
+$('project').onkeydown = e => { if (e.key === 'Enter') openProject(); };
+window.onhashchange = () => { renderChrome(); render(); document.querySelector('.page').scrollTop = 0; };
+window.onkeydown = e => { if (e.key === 'Escape') closeModal(); };
+loadProject('');
 </script>
 </body>
 </html>

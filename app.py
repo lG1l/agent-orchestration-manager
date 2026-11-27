@@ -101,6 +101,7 @@ def diff_of(changes):
 # ---------- 모델 카탈로그 (Claude Code가 계정별로 갱신하는 캐시를 그대로 읽는다) ----------
 CATALOG_DIR = os.path.expanduser("~/.claude/cache/model-catalog")
 ALL_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+EFFORT_LABELS = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra", "max": "Max"}
 
 
 def claude_version():
@@ -125,11 +126,11 @@ def load_models():
         if best is None or d.get("fetchedAt", 0) > best[0]:
             best = (d.get("fetchedAt", 0), cfg)
     if best is None:  # Claude Code를 실행한 적이 없거나 캐시 형식이 바뀐 경우: 별칭만 제공한다
-        return {"synced": False, "fetched_at": "", "models": [], "all_efforts": ALL_EFFORTS,
+        return {"synced": False, "fetched_at": "", "models": [], "all_efforts": ALL_EFFORTS, "effort_labels": EFFORT_LABELS,
                 "aliases": [{"id": a, "target": ""} for a in ("fable", "haiku", "opus", "sonnet")]}
     fetched, cfg = best
     installed = claude_version()
-    models = []
+    models, labels = [], {}
     for m in cfg["models"]:
         rt = m.get("runtime") or {}
         need = m.get("min_claude_code_version", "")
@@ -137,13 +138,16 @@ def load_models():
             usable = not (need and installed) or installed >= tuple(int(x) for x in need.split("."))
         except ValueError:
             usable = True
-        models.append({"id": m["id"], "name": m.get("name", m["id"]), "efforts": rt.get("effort_levels") or [],
+        for o in (m.get("thinking") or {}).get("effort_options") or []:
+            labels.setdefault(o["id"], o.get("name", o["id"]))  # Claude Code 화면에 나오는 이름 그대로 쓴다
+        models.append({"id": m["id"], "name": m.get("name", m["id"]), "family": m.get("short_name", ""), "efforts": rt.get("effort_levels") or [],
                        "default_effort": rt.get("default_effort", ""), "usable": usable, "needs_version": need})
     vocab = (cfg.get("settings_vocabulary") or {}).get("effort_level") or {}
     aliases = [{"id": a, "target": t.get("default", "")} for a, t in sorted((cfg.get("provider_alias_targets") or {}).items())]
     return {"synced": True, "fetched_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(fetched / 1000)),
             "claude_version": ".".join(map(str, installed)) if installed else "",
-            "aliases": aliases, "models": models, "all_efforts": sorted(vocab, key=vocab.get) or ALL_EFFORTS}
+            "aliases": aliases, "models": models, "all_efforts": sorted(vocab, key=vocab.get) or ALL_EFFORTS,
+            "effort_labels": {**EFFORT_LABELS, **labels}}
 
 
 # ---------- 구성 세트 / 위임 기록 ----------
@@ -222,7 +226,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(open(os.path.join(HERE, "index.html"), "rb").read(), "text/html")
         if u.path == "/api/roles":
             project = q.get("project") or os.path.join(HERE, "example-project")
-            return self.send({"project": project, "user_dir": USER_AGENTS,
+            return self.send({"project": project, "user_dir": USER_AGENTS, "home": os.path.expanduser("~"),
                               "roles": read_roles(os.path.join(project, ".claude", "agents"), "프로젝트")
                               + read_roles(USER_AGENTS, "개인 공통")})
         if u.path == "/api/models":
