@@ -4,6 +4,7 @@ import difflib
 import glob
 import json
 import os
+import subprocess
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,26 +38,29 @@ def read_roles(directory, source):
     for path in sorted(glob.glob(os.path.join(directory, "*.md"))):
         _, f, body = parse_role(open(path).read())
         roles.append({"source": source, "path": path, "name": f.get("name", os.path.basename(path)[:-3]),
-                      "model": f.get("model", ""), "description": f.get("description", ""), "body": body})
+                      "model": f.get("model", ""), "effort": f.get("effort", ""), "description": f.get("description", ""), "body": body})
     return roles
 
 
 def render_role(path, role):
-    """현재 파일에서 model·description·지침만 바꾼 새 내용을 만든다. 바뀐 게 없으면 원문 그대로."""
+    """현재 파일에서 model·effort·description·지침만 바꾼 새 내용을 만든다. 바뀐 게 없으면 원문 그대로."""
     old = open(path).read()
     fm, f, body = parse_role(old)
-    if (f.get("model", ""), f.get("description", ""), body) == (role["model"], role["description"], role["body"].strip("\n")):
+    keys = ("model", "effort", "description")
+    want = {k: " ".join(role.get(k, f.get(k, "")).split()) for k in keys}  # 예전 구성 세트에는 effort가 없다
+    if all(want[k] == f.get(k, "") for k in keys) and body == role["body"].strip("\n"):
         return old, old
     lines = fm.splitlines()
-    for key in ("model", "description"):
-        if role[key] == f.get(key, ""):
+    for key in keys:
+        if want[key] == f.get(key, ""):
             continue
-        new_line = f"{key}: {' '.join(role[key].split())}"
         idx = [i for i, l in enumerate(lines) if l.startswith(key + ":")]
-        if idx:
-            lines[idx[0]] = new_line
+        if not want[key]:  # 비우면 줄을 지워 Claude Code 기본값을 따르게 한다
+            lines = [l for i, l in enumerate(lines) if i not in idx]
+        elif idx:
+            lines[idx[0]] = f"{key}: {want[key]}"
         else:
-            lines.append(new_line)
+            lines.append(f"{key}: {want[key]}")
     return old, "---\n" + "\n".join(lines) + "\n---\n\n" + role["body"].strip("\n") + "\n"
 
 
@@ -92,6 +96,54 @@ def diff_of(changes):
         if d:
             out.append({"path": path, "diff": d})
     return out
+
+
+# ---------- 모델 카탈로그 (Claude Code가 계정별로 갱신하는 캐시를 그대로 읽는다) ----------
+CATALOG_DIR = os.path.expanduser("~/.claude/cache/model-catalog")
+ALL_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+
+
+def claude_version():
+    try:
+        out = subprocess.run(["claude", "--version"], capture_output=True, text=True, timeout=10).stdout
+        return tuple(int(x) for x in out.split()[0].split("."))
+    except Exception:
+        return None
+
+
+def load_models():
+    """호출할 때마다 카탈로그를 다시 읽으므로 Claude Code가 갱신하면 목록도 따라 바뀐다.
+    카탈로그 파일은 계정·실행 환경(CLI, 데스크톱)별로 여러 개라서 가장 최근에 받아 온 것을 쓴다."""
+    best = None
+    for path in glob.glob(os.path.join(CATALOG_DIR, "*.json")):
+        try:
+            d = json.load(open(path))
+            cfg = d["catalog"]["config"]
+            cfg["models"][0]["id"]
+        except Exception:
+            continue  # 카탈로그가 아닌 파일이거나 형식이 바뀐 파일
+        if best is None or d.get("fetchedAt", 0) > best[0]:
+            best = (d.get("fetchedAt", 0), cfg)
+    if best is None:  # Claude Code를 실행한 적이 없거나 캐시 형식이 바뀐 경우: 별칭만 제공한다
+        return {"synced": False, "fetched_at": "", "models": [], "all_efforts": ALL_EFFORTS,
+                "aliases": [{"id": a, "target": ""} for a in ("fable", "haiku", "opus", "sonnet")]}
+    fetched, cfg = best
+    installed = claude_version()
+    models = []
+    for m in cfg["models"]:
+        rt = m.get("runtime") or {}
+        need = m.get("min_claude_code_version", "")
+        try:
+            usable = not (need and installed) or installed >= tuple(int(x) for x in need.split("."))
+        except ValueError:
+            usable = True
+        models.append({"id": m["id"], "name": m.get("name", m["id"]), "efforts": rt.get("effort_levels") or [],
+                       "default_effort": rt.get("default_effort", ""), "usable": usable, "needs_version": need})
+    vocab = (cfg.get("settings_vocabulary") or {}).get("effort_level") or {}
+    aliases = [{"id": a, "target": t.get("default", "")} for a, t in sorted((cfg.get("provider_alias_targets") or {}).items())]
+    return {"synced": True, "fetched_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(fetched / 1000)),
+            "claude_version": ".".join(map(str, installed)) if installed else "",
+            "aliases": aliases, "models": models, "all_efforts": sorted(vocab, key=vocab.get) or ALL_EFFORTS}
 
 
 # ---------- 구성 세트 / 위임 기록 ----------
@@ -173,6 +225,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({"project": project, "user_dir": USER_AGENTS,
                               "roles": read_roles(os.path.join(project, ".claude", "agents"), "프로젝트")
                               + read_roles(USER_AGENTS, "개인 공통")})
+        if u.path == "/api/models":
+            return self.send(load_models())
         if u.path == "/api/sets":
             return self.send(load_sets())
         if u.path == "/api/delegations":

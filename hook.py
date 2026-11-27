@@ -39,19 +39,22 @@ def main():
             meta = d
             child_id = child_id or os.path.basename(m)[len("agent-"):-len(".meta.json")]
 
-    model, actions = meta.get("model"), []
+    model, effort, actions, seen = meta.get("model"), None, [], set()
     child_path = os.path.join(sub_dir, f"agent-{child_id}.jsonl") if child_id and sub_dir else ""
     if os.path.exists(child_path):
         for line in open(child_path):
             try:
-                msg = json.loads(line).get("message") or {}
+                entry = json.loads(line)
             except Exception:
                 continue
+            msg = entry.get("message") or {}
             if msg.get("role") != "assistant":
                 continue
             model = model or msg.get("model")
+            effort = effort or entry.get("effort")
             for c in msg.get("content") or []:
-                if isinstance(c, dict) and c.get("type") == "tool_use":
+                if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("id") not in seen:
+                    seen.add(c.get("id"))  # 자식 원문에는 같은 호출이 두 번 적히기도 한다
                     i = c.get("input") or {}
                     arg = i.get("file_path") or i.get("command") or i.get("pattern") or ""
                     actions.append(f"{c.get('name')} {arg}".strip())
@@ -67,6 +70,7 @@ def main():
         "child_id": child_id,
         "child_transcript": child_path if os.path.exists(child_path) else None,
         "model": model,  # 없으면 GUI에서 "확인 불가"로 표시
+        "effort": effort,  # 자식이 실제로 실행된 추론 단계
         "actions": actions,
         "result": text_of(resp),
     }
