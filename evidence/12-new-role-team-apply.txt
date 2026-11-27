@@ -1,0 +1,20 @@
+확인일: 2026-11-28 / 대상: 작업 트리(역할 추가·팀 세트·종료 기능)
+방법: 빈 임시 폴더 <P>를 프로젝트 폴더로 열고 확인. 경로는 <P>로 바꿔 적음.
+
+[API, 별도 포트 8799]
+- /api/preview: tester.md 새 파일(+8줄), settings.json Hook 추가(+15줄) 표시
+- /api/apply 1회차: {"written": ["<P>/.claude/agents/tester.md", "<P>/.claude/settings.json"]}
+- /api/apply 2회차: {"written": []}
+- 이름 규칙에 맞지 않는 역할("Bad Name")은 파일이 만들어지지 않음 (agents 폴더에 tester.md만 존재)
+- 없는 폴더로 /api/roles 요청: 404
+- /api/quit: 응답 {} 후 서버 종료, 이후 접속 불가, 터미널에 "종료했습니다." 출력
+
+[화면]
+- 역할 추가: 잘못된 이름·중복 이름은 거부, 설명·지침이 비어 있으면 변경 내용 확인이 막힘
+- example-project에서 researcher+tester로 '조사·테스트 팀' 세트 저장
+- 빈 폴더 <P>를 열고 세트 불러오기: researcher, tester가 새 역할로 추가, 변경 3건(역할 2 + Hook 설정)
+- 적용: "파일 3개에 적용했습니다" / 다시 적용: written 0개
+- 같은 세트를 다시 불러오기: "이 폴더에는 이미 같은 내용이 적용되어 있습니다"
+- 브라우저 콘솔 오류 없음
+
+확인하지 않은 것: 새로 만든 역할을 Claude Code에서 실제로 호출하는 것은 이번에 다시 실행하지 않음.

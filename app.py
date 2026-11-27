@@ -4,7 +4,9 @@ import difflib
 import glob
 import json
 import os
+import re
 import subprocess
+import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,7 +45,12 @@ def read_roles(directory, source):
 
 
 def render_role(path, role):
-    """현재 파일에서 model·effort·description·지침만 바꾼 새 내용을 만든다. 바뀐 게 없으면 원문 그대로."""
+    """현재 파일에서 model·effort·description·지침만 바꾼 새 내용을 만든다. 바뀐 게 없으면 원문 그대로.
+    파일이 없으면 새 역할 파일 전체를 만든다."""
+    if not os.path.exists(path):
+        vals = {k: " ".join(role.get(k, "").split()) for k in ("description", "model", "effort")}
+        lines = [f"name: {role['name']}"] + [f"{k}: {v}" for k, v in vals.items() if v]
+        return "", "---\n" + "\n".join(lines) + "\n---\n\n" + role["body"].strip("\n") + "\n"
     old = open(path).read()
     fm, f, body = parse_role(old)
     keys = ("model", "effort", "description")
@@ -83,6 +90,9 @@ def plan(project, roles):
     for r in roles:
         if os.path.dirname(os.path.realpath(r["path"])) != agents_dir:
             continue  # 개인 공통 역할 등 프로젝트 밖 파일은 건드리지 않는다
+        name = r.get("name", "")
+        if not os.path.exists(r["path"]) and not (re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) and os.path.basename(r["path"]) == name + ".md"):
+            continue  # 새 역할은 이름과 파일 이름이 맞을 때만 만든다
         old, new = render_role(r["path"], r)
         changes.append((r["path"], old, new))
     changes.append(render_settings(project))
@@ -101,7 +111,8 @@ def diff_of(changes):
 # ---------- 모델 카탈로그 (Claude Code가 계정별로 갱신하는 캐시를 그대로 읽는다) ----------
 CATALOG_DIR = os.path.expanduser("~/.claude/cache/model-catalog")
 ALL_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
-EFFORT_LABELS = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra", "max": "Max"}
+# Claude Code 앱(한국어)의 노력 메뉴에 나오는 이름. 여기 없는 새 단계는 카탈로그의 이름을 그대로 쓴다.
+EFFORT_LABELS = {"low": "낮음", "medium": "중간", "high": "높음", "xhigh": "엑스트라", "max": "최대"}
 
 
 def claude_version():
@@ -139,7 +150,7 @@ def load_models():
         except ValueError:
             usable = True
         for o in (m.get("thinking") or {}).get("effort_options") or []:
-            labels.setdefault(o["id"], o.get("name", o["id"]))  # Claude Code 화면에 나오는 이름 그대로 쓴다
+            labels.setdefault(o["id"], o.get("name", o["id"]))
         models.append({"id": m["id"], "name": m.get("name", m["id"]), "family": m.get("short_name", ""), "efforts": rt.get("effort_levels") or [],
                        "default_effort": rt.get("default_effort", ""), "usable": usable, "needs_version": need})
     vocab = (cfg.get("settings_vocabulary") or {}).get("effort_level") or {}
@@ -147,7 +158,7 @@ def load_models():
     return {"synced": True, "fetched_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(fetched / 1000)),
             "claude_version": ".".join(map(str, installed)) if installed else "",
             "aliases": aliases, "models": models, "all_efforts": sorted(vocab, key=vocab.get) or ALL_EFFORTS,
-            "effort_labels": {**EFFORT_LABELS, **labels}}
+            "effort_labels": {**labels, **EFFORT_LABELS}}
 
 
 # ---------- 구성 세트 / 위임 기록 ----------
@@ -226,6 +237,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(open(os.path.join(HERE, "index.html"), "rb").read(), "text/html")
         if u.path == "/api/roles":
             project = q.get("project") or os.path.join(HERE, "example-project")
+            if not os.path.isdir(project):
+                return self.send_error(404)
             return self.send({"project": project, "user_dir": USER_AGENTS, "home": os.path.expanduser("~"),
                               "roles": read_roles(os.path.join(project, ".claude", "agents"), "프로젝트")
                               + read_roles(USER_AGENTS, "개인 공통")})
@@ -263,6 +276,9 @@ class Handler(BaseHTTPRequestHandler):
                     open(path, "w").write(new)
                     written.append(path)
             return self.send({"written": written})
+        if self.path == "/api/quit":
+            self.send({})
+            return threading.Thread(target=self.server.shutdown).start()
         self.send_error(404)
 
 
@@ -272,3 +288,4 @@ if __name__ == "__main__":
     if not os.environ.get("ORCH_NO_BROWSER"):
         webbrowser.open(url)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    print("종료했습니다.")
