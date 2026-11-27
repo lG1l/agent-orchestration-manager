@@ -1,0 +1,28 @@
+# OS / 에디터
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# 빌드 산출물 / 로그
+dist/
+build/
+*.log
+
+# 비밀값 / 개인 로컬 설정
+.env
+.env.*
+.claude/settings.local.json
+
+# 실행 중 생기는 데이터 / 기기별 경로가 들어가는 설정
+data/
+example-project/.claude/settings.json

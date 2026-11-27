@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""코딩 에이전트 오케스트레이션 설정 관리자 (MVP). 실행: python3 app.py"""
+import difflib
+import glob
+import json
+import os
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "data")
+SETS = os.path.join(DATA, "sets.json")
+DELEGATIONS = os.path.join(DATA, "delegations.jsonl")
+USER_AGENTS = os.environ.get("ORCH_USER_AGENTS") or os.path.expanduser("~/.claude/agents")
+HOOK_CMD = f'python3 "{os.path.join(HERE, "hook.py")}"'
+PORT = int(os.environ.get("ORCH_PORT", "8765"))
+
+
+# ---------- 역할 파일 (YAML 머리말 + Markdown) ----------
+def parse_role(text):
+    fm, body = "", text
+    if text.startswith("---\n") and "\n---" in text[4:]:
+        end = text.index("\n---", 4)
+        fm, body = text[4:end], text[end + 4:]
+    fields = {}
+    for line in fm.splitlines():
+        if ":" in line and not line.startswith((" ", "\t", "#")):
+            k, v = line.split(":", 1)
+            fields[k.strip()] = v.strip().strip("\"'")
+    return fm, fields, body.strip("\n")
+
+
+def read_roles(directory, source):
+    roles = []
+    for path in sorted(glob.glob(os.path.join(directory, "*.md"))):
+        _, f, body = parse_role(open(path).read())
+        roles.append({"source": source, "path": path, "name": f.get("name", os.path.basename(path)[:-3]),
+                      "model": f.get("model", ""), "description": f.get("description", ""), "body": body})
+    return roles
+
+
+def render_role(path, role):
+    """현재 파일에서 model·description·지침만 바꾼 새 내용을 만든다. 바뀐 게 없으면 원문 그대로."""
+    old = open(path).read()
+    fm, f, body = parse_role(old)
+    if (f.get("model", ""), f.get("description", ""), body) == (role["model"], role["description"], role["body"].strip("\n")):
+        return old, old
+    lines = fm.splitlines()
+    for key in ("model", "description"):
+        if role[key] == f.get(key, ""):
+            continue
+        new_line = f"{key}: {role[key]}"
+        idx = [i for i, l in enumerate(lines) if l.startswith(key + ":")]
+        if idx:
+            lines[idx[0]] = new_line
+        else:
+            lines.append(new_line)
+    return old, "---\n" + "\n".join(lines) + "\n---\n\n" + role["body"].strip("\n") + "\n"
+
+
+def render_settings(project):
+    """프로젝트 settings.json에 위임 수집 Hook을 추가한다. 기존 Hook은 보존하고 중복 추가하지 않는다."""
+    path = os.path.join(project, ".claude", "settings.json")
+    old = open(path).read() if os.path.exists(path) else ""
+    cfg = json.loads(old) if old.strip() else {}
+    post = cfg.setdefault("hooks", {}).setdefault("PostToolUse", [])
+    if any(h.get("command") == HOOK_CMD for e in post for h in e.get("hooks", [])):
+        return path, old, old
+    post.append({"matcher": "Agent|Task", "hooks": [{"type": "command", "command": HOOK_CMD}]})
+    return path, old, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"
+
+
+def plan(project, roles):
+    """적용 시 바뀔 파일 목록 [(path, old, new)]. 프로젝트 역할 파일과 settings.json만 대상이다."""
+    agents_dir = os.path.realpath(os.path.join(project, ".claude", "agents"))
+    changes = []
+    for r in roles:
+        if os.path.dirname(os.path.realpath(r["path"])) != agents_dir:
+            continue  # 개인 공통 역할 등 프로젝트 밖 파일은 건드리지 않는다
+        old, new = render_role(r["path"], r)
+        changes.append((r["path"], old, new))
+    changes.append(render_settings(project))
+    return changes
+
+
+def diff_of(changes):
+    out = []
+    for path, old, new in changes:
+        d = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "현재 " + path, "적용 후 " + path))
+        if d:
+            out.append({"path": path, "diff": d})
+    return out
+
+
+# ---------- 구성 세트 / 위임 기록 ----------
+def load_sets():
+    return json.load(open(SETS)) if os.path.exists(SETS) else {}
+
+
+def load_delegations(project):
+    if not os.path.exists(DELEGATIONS):
+        return []
+    recs = [json.loads(l) for l in open(DELEGATIONS) if l.strip()]
+    real = os.path.realpath(project)
+    return [r for r in recs if os.path.realpath(r.get("project") or "") == real][::-1]
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    return "\n".join(c.get("text", "") for c in content or [] if isinstance(c, dict) and c.get("type") == "text")
+
+
+def raw_compare(rec):
+    """세션 원문(transcript)에서 같은 호출 ID의 요청·결과를 찾아 기록과 대조한다."""
+    raw = {"request": None, "role": None, "result": None}
+    path = rec.get("transcript_path") or ""
+    if os.path.exists(path):
+        for line in open(path):
+            try:
+                content = (json.loads(line).get("message") or {}).get("content")
+            except Exception:
+                continue
+            for c in content if isinstance(content, list) else []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "tool_use" and c.get("id") == rec["id"]:
+                    raw["request"] = c["input"].get("prompt")
+                    raw["role"] = c["input"].get("subagent_type")
+                if c.get("type") == "tool_result" and c.get("tool_use_id") == rec["id"]:
+                    raw["result"] = text_of(c.get("content"))
+    result_ok = raw["result"] is not None and (rec.get("result") or "").strip() != "" \
+        and (rec["result"].strip() in raw["result"] or raw["result"].strip() in rec["result"])
+    return {"raw": raw, "match": {"request": raw["request"] == rec.get("request"),
+                                  "role": raw["role"] == rec.get("role"), "result": result_ok}}
+
+
+# ---------- HTTP ----------
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, obj, ctype="application/json"):
+        body = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path == "/":
+            return self.send(open(os.path.join(HERE, "index.html"), "rb").read(), "text/html")
+        if u.path == "/api/roles":
+            project = q.get("project") or os.path.join(HERE, "example-project")
+            return self.send({"project": project, "user_dir": USER_AGENTS,
+                              "roles": read_roles(os.path.join(project, ".claude", "agents"), "프로젝트")
+                              + read_roles(USER_AGENTS, "개인 공통")})
+        if u.path == "/api/sets":
+            return self.send(load_sets())
+        if u.path == "/api/delegations":
+            return self.send(load_delegations(q["project"]))
+        if u.path == "/api/raw":
+            rec = next(r for r in load_delegations(q["project"]) if r["id"] == q["id"])
+            return self.send(raw_compare(rec))
+        self.send_error(404)
+
+    def do_POST(self):
+        b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/sets":
+            sets = load_sets()
+            versions = sets.setdefault(b["name"], [])
+            versions.append({"version": len(versions) + 1, "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                             "project": b["project"], "roles": b["roles"]})
+            os.makedirs(DATA, exist_ok=True)
+            json.dump(sets, open(SETS, "w"), ensure_ascii=False, indent=2)
+            return self.send({"name": b["name"], "version": len(versions)})
+        if self.path == "/api/preview":
+            return self.send(diff_of(plan(b["project"], b["roles"])))
+        if self.path == "/api/apply":
+            changes = plan(b["project"], b["roles"])
+            written = []
+            for path, old, new in changes:
+                if old != new:
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    open(path, "w").write(new)
+                    written.append(path)
+            return self.send({"written": written})
+        self.send_error(404)
+
+
+if __name__ == "__main__":
+    url = f"http://127.0.0.1:{PORT}"
+    print(f"오케스트레이션 설정 관리자 실행 중: {url}  (종료: Ctrl+C)")
+    if not os.environ.get("ORCH_NO_BROWSER"):
+        webbrowser.open(url)
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

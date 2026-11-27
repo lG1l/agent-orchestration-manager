@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>오케스트레이션 설정 관리자</title>
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 20px; color: #1f2933; background: #f6f8f9; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; color: #0f6e63; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  input, select, textarea, button { font: inherit; font-size: 13px; padding: 5px 7px; border: 1px solid #c5ced6; border-radius: 4px; }
+  button { background: #0f6e63; color: #fff; border: 0; cursor: pointer; }
+  button.sub { background: #5b6b7a; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; background: #fff; font-size: 13px; }
+  th { background: #0f6e63; color: #fff; text-align: left; padding: 6px 8px; }
+  td { border-top: 1px solid #e3e8ec; padding: 6px 8px; vertical-align: top; word-break: break-word; }
+  td textarea { width: 100%; min-height: 70px; box-sizing: border-box; }
+  td input { width: 100%; box-sizing: border-box; }
+  .badge { padding: 2px 7px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+  .proj { background: #d8f0ec; color: #0f6e63; }
+  .user { background: #e6e9ee; color: #4a5560; }
+  .path { font-family: Menlo, monospace; font-size: 11px; color: #66727e; word-break: break-all; }
+  pre { background: #fff; border: 1px solid #e3e8ec; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 6px 0; }
+  .add { background: #e3f6e6; } .del { background: #fde7e7; } .hunk { color: #5b6b7a; }
+  .msg { font-size: 13px; color: #0f6e63; }
+  .ok { color: #0f6e63; font-weight: 600; } .bad { color: #c0392b; font-weight: 600; }
+  .muted { color: #8a96a1; }
+</style>
+</head>
+<body>
+<h1>코딩 에이전트 오케스트레이션 설정 관리자 <span class="muted" style="font-size:13px">Claude Code</span></h1>
+
+<div class="bar">
+  <label>프로젝트 경로</label>
+  <input id="project" style="flex:1; min-width:300px">
+  <button onclick="loadAll()">불러오기</button>
+</div>
+
+<h2>역할 구성</h2>
+<table>
+  <thead><tr><th style="width:80px">출처</th><th style="width:100px">이름</th><th style="width:130px">모델</th><th style="width:24%">위임 설명</th><th>지침</th><th style="width:20%">원본 경로</th></tr></thead>
+  <tbody id="roles"></tbody>
+</table>
+<datalist id="models"><option>haiku<option>sonnet<option>opus<option>inherit</datalist>
+
+<h2>구성 세트 저장 · 적용</h2>
+<div class="bar">
+  <input id="setName" placeholder="구성 이름 (예: 조사 중심)">
+  <button onclick="saveSet()">구성 저장</button>
+  <select id="setList"></select>
+  <button class="sub" onclick="loadSet()">구성 불러오기</button>
+  <button class="sub" onclick="preview()">변경 미리보기</button>
+  <button onclick="apply()">프로젝트에 적용</button>
+  <span id="msg" class="msg"></span>
+</div>
+<div id="diff"></div>
+
+<h2>위임 흐름 기록 <button class="sub" onclick="loadDelegations()">새로고침</button></h2>
+<table>
+  <thead><tr><th style="width:120px">시각 / 세션</th><th style="width:90px">역할</th><th style="width:120px">모델</th><th style="width:22%">위임 요청</th><th style="width:130px">자식 ID</th><th style="width:16%">수행</th><th>반환 결과</th><th style="width:110px">원문 대조</th></tr></thead>
+  <tbody id="delegations"></tbody>
+</table>
+
+<script>
+let roles = [];
+const $ = id => document.getElementById(id);
+const esc = s => (s ?? '').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api = (path, body) => fetch(path, body ? {method: 'POST', body: JSON.stringify(body)} : {}).then(r => r.json());
+
+async function loadAll() {
+  const d = await api('/api/roles?project=' + encodeURIComponent($('project').value));
+  $('project').value = d.project;
+  roles = d.roles;
+  renderRoles();
+  renderSets(await api('/api/sets'));
+  loadDelegations();
+  $('diff').innerHTML = '';
+}
+
+function renderRoles() {
+  $('roles').innerHTML = roles.map((r, i) => {
+    const ro = r.source !== '프로젝트' ? 'readonly disabled' : '';
+    return `<tr>
+      <td><span class="badge ${ro ? 'user' : 'proj'}">${r.source}</span>${ro ? '<div class="muted" style="font-size:11px;margin-top:4px">읽기 전용</div>' : ''}</td>
+      <td><b>${esc(r.name)}</b></td>
+      <td><input list="models" value="${esc(r.model)}" ${ro} oninput="roles[${i}].model=this.value"></td>
+      <td><textarea ${ro} oninput="roles[${i}].description=this.value">${esc(r.description)}</textarea></td>
+      <td><textarea ${ro} oninput="roles[${i}].body=this.value">${esc(r.body)}</textarea></td>
+      <td class="path">${esc(r.path)}</td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="muted">역할 파일이 없습니다.</td></tr>';
+}
+
+let sets = {};
+function renderSets(s) {
+  sets = s;
+  const opts = Object.entries(s).flatMap(([name, vs]) => vs.map(v => `<option value="${esc(name)}|${v.version}">${esc(name)} v${v.version} (${v.saved_at})</option>`));
+  $('setList').innerHTML = opts.reverse().join('') || '<option value="">저장된 구성 없음</option>';
+}
+const projectRoles = () => roles.filter(r => r.source === '프로젝트');
+
+async function saveSet() {
+  const name = $('setName').value.trim();
+  if (!name) return $('msg').textContent = '구성 이름을 입력하세요.';
+  const r = await api('/api/sets', {name, project: $('project').value, roles: projectRoles()});
+  renderSets(await api('/api/sets'));
+  $('msg').textContent = `저장됨: ${r.name} v${r.version} (아직 파일에는 적용되지 않음)`;
+}
+
+function loadSet() {
+  const [name, ver] = $('setList').value.split('|');
+  if (!name) return;
+  const v = sets[name].find(x => x.version == ver);
+  for (const sr of v.roles) {
+    const r = roles.find(x => x.path === sr.path);
+    if (r) Object.assign(r, {model: sr.model, description: sr.description, body: sr.body});
+  }
+  renderRoles();
+  $('msg').textContent = `불러옴: ${name} v${ver} (미리보기로 차이를 확인하세요)`;
+}
+
+async function preview() {
+  const d = await api('/api/preview', {project: $('project').value, roles: projectRoles()});
+  $('diff').innerHTML = d.length ? d.map(f => '<pre>' + f.diff.split('\n').map(l =>
+      `<span class="${l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : l.startsWith('@') ? 'hunk' : ''}">${esc(l)}</span>`).join('\n') + '</pre>').join('')
+    : '<pre id="nodiff">변경 없음: 현재 파일이 이 구성과 같습니다 (파일에 적용됨).</pre>';
+  $('msg').textContent = `미리보기: 바뀔 파일 ${d.length}개`;
+}
+
+async function apply() {
+  const r = await api('/api/apply', {project: $('project').value, roles: projectRoles()});
+  $('msg').textContent = r.written.length ? `적용됨: 파일 ${r.written.length}개 수정` : '적용됨: 수정된 파일 0개 (이미 같은 내용)';
+  await preview();
+}
+
+async function loadDelegations() {
+  const d = await api('/api/delegations?project=' + encodeURIComponent($('project').value));
+  $('delegations').innerHTML = d.map(r => `<tr>
+    <td>${esc(r.time)}<div class="path">${esc((r.session_id || '').slice(0, 8))}</div></td>
+    <td><b>${esc(r.role)}</b></td>
+    <td>${r.model ? esc(r.model) : '<span class="bad">확인 불가</span>'}</td>
+    <td>${esc(r.request)}</td>
+    <td class="path">${r.child_id ? esc(r.child_id) : '<span class="bad">연결 불가</span>'}</td>
+    <td class="path">${(r.actions || []).map(esc).join('<br>') || '<span class="muted">도구 호출 없음</span>'}</td>
+    <td>${esc(r.result)}</td>
+    <td id="raw-${r.id}"><button class="sub" onclick="compare('${r.id}')">원문과 대조</button></td></tr>`).join('')
+    || '<tr><td colspan="8" class="muted">위임 기록이 없습니다. 구성을 적용한 뒤 Claude Code에서 역할을 호출하세요.</td></tr>';
+}
+
+async function compare(id) {
+  const c = await api(`/api/raw?project=${encodeURIComponent($('project').value)}&id=${id}`);
+  const mark = (k, label) => `<div>${label}: <span class="${c.match[k] ? 'ok' : 'bad'}">${c.match[k] ? '일치' : '불일치'}</span></div>`;
+  $('raw-' + id).innerHTML = mark('request', '요청') + mark('role', '역할') + mark('result', '결과');
+}
+
+loadAll();
+</script>
+</body>
+</html>
