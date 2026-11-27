@@ -131,8 +131,10 @@ def raw_compare(rec):
                     raw["role"] = c["input"].get("subagent_type")
                 if c.get("type") == "tool_result" and c.get("tool_use_id") == rec["id"]:
                     raw["result"] = text_of(c.get("content"))
-    result_ok = raw["result"] is not None and (rec.get("result") or "").strip() != "" \
-        and (rec["result"].strip() in raw["result"] or raw["result"].strip() in rec["result"])
+    # 원문은 결과를 들여쓰고 안내 문구를 끼워 넣어 저장하므로, 기록의 모든 줄이 원문에 있는지로 판정한다
+    raw_lines = {l.strip() for l in (raw["result"] or "").splitlines()}
+    rec_lines = [l.strip() for l in (rec.get("result") or "").splitlines() if l.strip()]
+    result_ok = bool(rec_lines) and all(l in raw_lines for l in rec_lines)
     return {"raw": raw, "match": {"request": raw["request"] == rec.get("request"),
                                   "role": raw["role"] == rec.get("role"), "result": result_ok}}
 
