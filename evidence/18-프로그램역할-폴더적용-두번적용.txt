@@ -1,0 +1,157 @@
+## 1. 프로그램에 저장된 역할 (data/library.json, 재시작 후 조회)
+[
+ {
+  "name": "researcher",
+  "model": "haiku",
+  "effort": "low"
+ },
+ {
+  "name": "reviewer",
+  "model": "sonnet",
+  "effort": ""
+ },
+ {
+  "name": "tester",
+  "model": "haiku",
+  "effort": "low"
+ }
+]
+
+## 2. 구성 세트 (이름·버전)
+{
+ "조사 중심": [
+  {
+   "version": 1,
+   "roles": [
+    "researcher",
+    "reviewer"
+   ]
+  }
+ ],
+ "조사·검토·테스트 팀": [
+  {
+   "version": 1,
+   "roles": [
+    "researcher",
+    "reviewer",
+    "tester"
+   ]
+  }
+ ]
+}
+
+## 3. 새 폴더 등록
+{
+ "path": "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더"
+}
+
+## 4. 적용 전 차이 (바뀔 파일)
+[
+ "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/researcher.md",
+ "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/reviewer.md",
+ "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/tester.md",
+ "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/settings.json"
+]
+
+## 4-1. settings.json 차이 원문
+--- 현재 ~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/settings.json
++++ 적용 후 ~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/settings.json
+@@ -1,3 +1,20 @@
+ {
+-  "permissions": {"allow": ["Read"]}
++  "permissions": {
++    "allow": [
++      "Read"
++    ]
++  },
++  "hooks": {
++    "PostToolUse": [
++      {
++        "matcher": "Agent|Task",
++        "hooks": [
++          {
++            "type": "command",
++            "command": "python3 \"~/use/university/4-2/Software/소웨공 실습/실습과제구현/hook.py\""
++          }
++        ]
++      }
++    ]
++  }
+ }
+
+## 5. 첫 번째 적용: 쓴 파일
+{
+ "written": [
+  "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/researcher.md",
+  "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/reviewer.md",
+  "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/tester.md",
+  "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/settings.json"
+ ]
+}
+
+## 6. 두 번째 적용: 쓴 파일 (비어 있어야 함)
+{
+ "written": []
+}
+
+## 7. 두 번 적용 뒤 파일 해시 동일 여부
+{
+ "동일": true,
+ "파일": {
+  "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/settings.json": "abfb12008c",
+  "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/reviewer.md": "e0ca8bfa70",
+  "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/researcher.md": "5b81a1e86a",
+  "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/tester.md": "103483b860"
+ }
+}
+
+## 8. settings.json: 기존 설정 유지, hook 1개
+{
+ "permissions": {
+  "allow": [
+   "Read"
+  ]
+ },
+ "PostToolUse hook 수": 1
+}
+
+## 9. 폴더에 적용된 상태 다시 읽기
+{
+ "hook": true,
+ "roles": [
+  {
+   "name": "researcher",
+   "model": "haiku",
+   "effort": "low",
+   "scope": null,
+   "path": "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/researcher.md"
+  },
+  {
+   "name": "reviewer",
+   "model": "sonnet",
+   "effort": "",
+   "scope": null,
+   "path": "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/reviewer.md"
+  },
+  {
+   "name": "tester",
+   "model": "haiku",
+   "effort": "low",
+   "scope": null,
+   "path": "~/use/university/4-2/Software/<가림> 실습/실습과제구현/data/증빙-빈폴더/.claude/agents/tester.md"
+  },
+  {
+   "name": "planner",
+   "model": "opus",
+   "effort": "",
+   "scope": null,
+   "path": "~/use/university/4-2/Software/<가림> 실습/실습과제구현/fixtures/user-agents/planner.md"
+  }
+ ]
+}
+
+## 10. 폴더별 위임 기록 수
+{
+ "~/use/university/4-2/Software/소웨공 실습/실습과제구현/example-project": 4
+}
+

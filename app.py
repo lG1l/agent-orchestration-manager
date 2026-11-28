@@ -8,6 +8,7 @@ import re
 import subprocess
 import threading
 import time
+import unicodedata
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -15,6 +16,8 @@ from urllib.parse import parse_qs, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 SETS = os.path.join(DATA, "sets.json")
+LIBRARY = os.path.join(DATA, "library.json")  # 프로그램에 저장해 둔 역할과 등록한 폴더 목록
+EXAMPLE = os.path.join(HERE, "example-project")
 DELEGATIONS = os.path.join(DATA, "delegations.jsonl")
 USER_AGENTS = os.environ.get("ORCH_USER_AGENTS") or os.path.expanduser("~/.claude/agents")
 HOOK_CMD = f'python3 "{os.path.join(HERE, "hook.py")}"'
@@ -71,30 +74,40 @@ def render_role(path, role):
     return old, "---\n" + "\n".join(lines) + "\n---\n\n" + role["body"].strip("\n") + "\n"
 
 
+def has_hook(post):
+    nfc = lambda c: unicodedata.normalize("NFC", c or "")
+    return any(nfc(h.get("command")) == nfc(HOOK_CMD) for e in post for h in e.get("hooks", []))
+
+
 def render_settings(project):
     """프로젝트 settings.json에 위임 수집 Hook을 추가한다. 기존 Hook은 보존하고 중복 추가하지 않는다."""
     path = os.path.join(project, ".claude", "settings.json")
     old = open(path).read() if os.path.exists(path) else ""
     cfg = json.loads(old) if old.strip() else {}
     post = cfg.setdefault("hooks", {}).setdefault("PostToolUse", [])
-    if any(h.get("command") == HOOK_CMD for e in post for h in e.get("hooks", [])):
+    if has_hook(post):
         return path, old, old
     post.append({"matcher": "Agent|Task", "hooks": [{"type": "command", "command": HOOK_CMD}]})
     return path, old, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"
 
 
 def plan(project, roles):
-    """적용 시 바뀔 파일 목록 [(path, old, new)]. 프로젝트 역할 파일과 settings.json만 대상이다."""
-    agents_dir = os.path.realpath(os.path.join(project, ".claude", "agents"))
+    """적용 시 바뀔 파일 목록 [(path, old, new)]. new가 빈 문자열이면 파일을 지운다.
+    이 폴더의 역할 파일, 개인 공통 역할 파일, 이 폴더의 settings.json만 대상이다."""
+    allowed = {os.path.realpath(os.path.join(project, ".claude", "agents")), os.path.realpath(USER_AGENTS)}
     changes = []
     for r in roles:
-        if os.path.dirname(os.path.realpath(r["path"])) != agents_dir:
-            continue  # 개인 공통 역할 등 프로젝트 밖 파일은 건드리지 않는다
-        name = r.get("name", "")
-        if not os.path.exists(r["path"]) and not (re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) and os.path.basename(r["path"]) == name + ".md"):
+        path, name = r["path"], r.get("name", "")
+        if os.path.dirname(os.path.realpath(path)) not in allowed or not path.endswith(".md"):
+            continue  # 그 밖의 파일은 건드리지 않는다
+        if r.get("deleted"):
+            if os.path.exists(path):
+                changes.append((path, open(path).read(), ""))
+            continue
+        if not os.path.exists(path) and not (re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) and os.path.basename(path) == name + ".md"):
             continue  # 새 역할은 이름과 파일 이름이 맞을 때만 만든다
-        old, new = render_role(r["path"], r)
-        changes.append((r["path"], old, new))
+        old, new = render_role(path, r)
+        changes.append((path, old, new))
     changes.append(render_settings(project))
     return changes
 
@@ -162,16 +175,54 @@ def load_models():
 
 
 # ---------- 구성 세트 / 위임 기록 ----------
+def same_path(p):
+    """경로 비교용 값. macOS는 같은 한글 경로를 다른 유니코드 형태로 돌려주기도 한다."""
+    return unicodedata.normalize("NFC", os.path.realpath(p))
+
+
 def load_sets():
     return json.load(open(SETS)) if os.path.exists(SETS) else {}
 
 
-def load_delegations(project):
+def load_library():
+    lib = json.load(open(LIBRARY)) if os.path.exists(LIBRARY) else {}
+    return {"roles": lib.get("roles", []), "folders": lib.get("folders", [EXAMPLE])}
+
+
+def save_json(path, obj):
+    os.makedirs(DATA, exist_ok=True)
+    json.dump(obj, open(path, "w"), ensure_ascii=False, indent=2)
+
+
+def load_delegations(project=None):
+    """위임 기록(최신순). 각 기록에 등록된 폴더 경로(folder)를 붙인다. project를 주면 그 폴더 것만."""
     if not os.path.exists(DELEGATIONS):
         return []
-    recs = [json.loads(l) for l in open(DELEGATIONS) if l.strip()]
-    real = os.path.realpath(project)
-    return [r for r in recs if os.path.realpath(r.get("project") or "") == real][::-1]
+    known = {same_path(p): p for p in load_library()["folders"]}
+    recs = [json.loads(l) for l in open(DELEGATIONS) if l.strip()][::-1]
+    for r in recs:
+        r["folder"] = known.get(same_path(r.get("project") or ""), r.get("project") or "")
+    return [r for r in recs if not project or same_path(r["folder"]) == same_path(project)]
+
+
+def hook_installed(project):
+    try:
+        cfg = json.load(open(os.path.join(project, ".claude", "settings.json")))
+        return has_hook(cfg["hooks"]["PostToolUse"])
+    except Exception:
+        return False
+
+
+def folder_summaries():
+    """등록한 폴더와 위임 기록이 있는 폴더의 현재 상태."""
+    recs = load_delegations()
+    paths = list(load_library()["folders"])
+    for r in recs:
+        if r["folder"] and r["folder"] not in paths:
+            paths.append(r["folder"])
+    return [{"path": p, "exists": os.path.isdir(p), "hook": hook_installed(p),
+             "roles": [{k: r[k] for k in ("name", "model", "effort")} for r in read_roles(os.path.join(p, ".claude", "agents"), "프로젝트")],
+             "records": sum(r["folder"] == p for r in recs)} for p in paths]
 
 
 def text_of(content):
@@ -235,21 +286,20 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/":
             return self.send(open(os.path.join(HERE, "index.html"), "rb").read(), "text/html")
+        if u.path == "/api/state":
+            return self.send({"home": os.path.expanduser("~"), "user_dir": USER_AGENTS, "roles": load_library()["roles"],
+                              "sets": load_sets(), "folders": folder_summaries(), "models": load_models()})
         if u.path == "/api/roles":
-            project = q.get("project") or os.path.join(HERE, "example-project")
+            project = q["project"]
             if not os.path.isdir(project):
                 return self.send_error(404)
-            return self.send({"project": project, "user_dir": USER_AGENTS, "home": os.path.expanduser("~"),
+            return self.send({"project": project, "hook": hook_installed(project),
                               "roles": read_roles(os.path.join(project, ".claude", "agents"), "프로젝트")
                               + read_roles(USER_AGENTS, "개인 공통")})
-        if u.path == "/api/models":
-            return self.send(load_models())
-        if u.path == "/api/sets":
-            return self.send(load_sets())
         if u.path == "/api/delegations":
-            return self.send(load_delegations(q["project"]))
+            return self.send(load_delegations())
         if u.path == "/api/raw":
-            rec = next(r for r in load_delegations(q["project"]) if r["id"] == q["id"])
+            rec = next(r for r in load_delegations() if r["id"] == q["id"])
             return self.send(raw_compare(rec))
         self.send_error(404)
 
@@ -257,24 +307,48 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return
         b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/library":  # 역할 보관함 전체를 바꿔 저장한다
+            lib = load_library()
+            lib["roles"] = [{k: r.get(k, "") for k in ("name", "model", "effort", "description", "body")} for r in b["roles"]]
+            save_json(LIBRARY, lib)
+            return self.send({})
+        if self.path in ("/api/folders", "/api/folders/remove"):
+            lib = load_library()
+            path = os.path.abspath(os.path.expanduser(b["path"]))
+            same = [p for p in lib["folders"] if same_path(p) == same_path(path)]
+            if self.path == "/api/folders/remove":  # 목록에서만 뺀다. 폴더의 파일은 그대로 둔다
+                lib["folders"] = [p for p in lib["folders"] if p not in same]
+            elif not os.path.isdir(path):
+                return self.send_error(404)
+            elif not same:
+                lib["folders"].append(path)
+            save_json(LIBRARY, lib)
+            return self.send({"path": same[0] if same else path})
         if self.path == "/api/sets":
             sets = load_sets()
             versions = sets.setdefault(b["name"], [])
-            versions.append({"version": len(versions) + 1, "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-                             "project": b["project"], "roles": b["roles"]})
-            os.makedirs(DATA, exist_ok=True)
-            json.dump(sets, open(SETS, "w"), ensure_ascii=False, indent=2)
+            versions.append({"version": len(versions) + 1, "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"), "roles": b["roles"]})
+            save_json(SETS, sets)
             return self.send({"name": b["name"], "version": len(versions)})
+        if self.path == "/api/sets/delete":
+            sets = load_sets()
+            sets.pop(b["name"], None)
+            save_json(SETS, sets)
+            return self.send({})
         if self.path == "/api/preview":
             return self.send(diff_of(plan(b["project"], b["roles"])))
         if self.path == "/api/apply":
             changes = plan(b["project"], b["roles"])
             written = []
             for path, old, new in changes:
-                if old != new:
+                if old == new:
+                    continue
+                if new:
                     os.makedirs(os.path.dirname(path), exist_ok=True)
                     open(path, "w").write(new)
-                    written.append(path)
+                else:
+                    os.remove(path)
+                written.append(path)
             return self.send({"written": written})
         if self.path == "/api/quit":
             self.send({})
