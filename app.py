@@ -20,7 +20,9 @@ LIBRARY = os.path.join(DATA, "library.json")  # 프로그램에 저장해 둔 �
 EXAMPLE = os.path.join(HERE, "example-project")
 DELEGATIONS = os.path.join(DATA, "delegations.jsonl")
 USER_AGENTS = os.environ.get("ORCH_USER_AGENTS") or os.path.expanduser("~/.claude/agents")
-HOOK_CMD = f'python3 "{os.path.join(HERE, "hook.py")}"'
+HOOK_RUN = f'python3 "{os.path.join(HERE, "hook.py")}"'  # 예전에 적용한 폴더에 남아 있는 형식
+# 이 프로그램 폴더를 옮기거나 지우면 python3가 종료 코드 2로 끝나 Claude Code가 오류를 대화에 싣는다. 그래서 항상 0으로 끝낸다.
+HOOK_CMD = HOOK_RUN + " || true"
 PORT = int(os.environ.get("ORCH_PORT", "8765"))
 
 
@@ -85,9 +87,12 @@ def render_role(path, role):
     return old, "---\n" + "\n".join(lines) + "\n---\n\n" + role["body"].strip("\n") + "\n"
 
 
+def nfc(c):
+    return unicodedata.normalize("NFC", c or "")
+
+
 def has_hook(post):
-    nfc = lambda c: unicodedata.normalize("NFC", c or "")
-    return any(nfc(h.get("command")) == nfc(HOOK_CMD) for e in post for h in e.get("hooks", []))
+    return any(nfc(h.get("command")) in (nfc(HOOK_CMD), nfc(HOOK_RUN)) for e in post for h in e.get("hooks", []))
 
 
 def render_settings(project):
@@ -96,9 +101,13 @@ def render_settings(project):
     old = open(path).read() if os.path.exists(path) else ""
     cfg = json.loads(old) if old.strip() else {}
     post = cfg.setdefault("hooks", {}).setdefault("PostToolUse", [])
-    if has_hook(post):
+    outdated = [h for e in post for h in e.get("hooks", []) if nfc(h.get("command")) == nfc(HOOK_RUN)]
+    if has_hook(post) and not outdated:
         return path, old, old
-    post.append({"matcher": "Agent|Task", "hooks": [{"type": "command", "command": HOOK_CMD}]})
+    for h in outdated:  # 예전 형식의 명령은 새로 추가하지 않고 그 자리에서 바꾼다
+        h["command"] = HOOK_CMD
+    if not outdated:
+        post.append({"matcher": "Agent|Task", "hooks": [{"type": "command", "command": HOOK_CMD}]})
     return path, old, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"
 
 

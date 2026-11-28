@@ -1,0 +1,35 @@
+hook 명령 변경 확인 (수정 커밋에서 실행)
+바꾼 것: hook 명령 끝에 '|| true'를 붙여, 프로그램 폴더를 옮기거나 지워 hook.py가 없어져도 종료 코드 0으로 끝나게 했다.
+         예전 형식의 hook이 들어 있는 폴더는 다시 적용할 때 새로 추가하지 않고 그 자리에서 바꾼다.
+
+## 예전 형식 hook이 들어 있는 폴더(example-project)에 다시 적용
+적용 전 hook: ['python3 "~/use/university/4-2/Software/<가림> 실습/실습과제구현/hook.py"']
+적용 전 차이: ['settings.json']
+1번째 적용: 쓴 파일 ['settings.json']
+2번째 적용: 쓴 파일 []
+적용 뒤 hook: ['python3 "~/use/university/4-2/Software/소웨공 실습/실습과제구현/hook.py" || true'] / hook 수: 1
+폴더 화면의 위임 기록 수집 표시: [True]
+
+## 기존 설정(permissions)만 있는 새 폴더에 저장한 역할 두 개를 적용
+1번째 적용: 쓴 파일 3개 ['researcher.md', 'reviewer.md', 'settings.json'] / 2번째 적용: 쓴 파일 0개
+두 번 적용 뒤 파일 해시 동일: True / permissions 유지: True / hook 수: 1
+hook 명령이 '|| true'로 끝남: True
+
+## 없는 경로를 가리키는 hook 명령의 종료 코드 (sh -c 로 실행)
+예전 형식 python3 "/없는-폴더/hook.py": 2
+새 형식   python3 "/없는-폴더/hook.py" || true: 0
+
+## 실제 위임으로 확인 (claude -p 로 researcher 역할을 이름으로 호출, Claude Code 2.1.329)
+1) example-project, 새 형식 hook (정상 경로)
+   위임 기록 수: 6 → 7 / 추가된 기록: researcher claude-haiku-5-5 effort low 자식 ID a1fe93ef7afa3f04a 수행 Read, Grep
+   서버로 조회: 조회 건수 7 / 새 기록 원문 대조: {'request': True, 'role': True, 'result': True}
+   세션 원문의 hook 오류: 0건
+2) 임시 폴더, 예전 형식 hook이 없는 경로를 가리킴 (수정 전에 생기던 상황 재현)
+   세션 원문에 hook_blocking_error 기록 1건, 모델에게 전달된 system 메시지 1건:
+   "PostToolUse:Agent hook blocking error from command: ... python3: can't open file '/없는-폴더/hook.py': [Errno 2] No such file or directory"
+   모델의 최종 답에도 hook 오류 언급이 섞여 나왔다.
+3) 같은 임시 폴더, 새 형식 hook이 없는 경로를 가리킴
+   세션 원문에 hook_success (exitCode 0) 1건, 모델에게 전달된 오류 메시지 0건. 최종 답에 hook 언급 없음.
+
+확인하지 않은 것: 대화형 세션, Windows(셸 문법 '|| true'를 쓰므로 macOS·Linux 전용).
+남은 것: 프로그램 폴더를 옮긴 뒤 다시 적용하면 새 경로의 hook이 하나 더 추가되고 예전 경로의 hook은 남는다(Inspection 지적 7). 남은 hook은 이제 오류 없이 아무 일도 하지 않는다.
