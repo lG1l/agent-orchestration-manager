@@ -233,11 +233,12 @@ def hook_installed(project):
 def folder_summaries():
     """등록한 폴더와 위임 기록이 있는 폴더의 현재 상태."""
     recs = load_delegations()
-    paths = list(load_library()["folders"])
+    registered = load_library()["folders"]
+    paths = list(registered)
     for r in recs:
         if r["folder"] and r["folder"] not in paths:
             paths.append(r["folder"])
-    return [{"path": p, "exists": os.path.isdir(p), "hook": hook_installed(p),
+    return [{"path": p, "registered": p in registered, "exists": os.path.isdir(p), "hook": hook_installed(p),
              "roles": [{k: r[k] for k in ("name", "model", "effort")} for r in read_roles(os.path.join(p, ".claude", "agents"), "프로젝트")],
              "records": sum(r["folder"] == p for r in recs)} for p in paths]
 

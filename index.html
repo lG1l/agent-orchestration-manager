@@ -265,6 +265,7 @@ const newRole = (name, from = {}) => ({ source: '프로젝트', path: S.F.projec
 
 /* ---------- 데이터 ---------- */
 async function loadState() {
+  if (saveTimer) await saveLib(true);  // 대기 중인 역할 저장을 먼저 끝낸다. 아니면 서버의 예전 내용이 방금 고친 것을 덮어쓴다
   const d = await api('/api/state');
   Object.assign(S, { home: d.home, userDir: d.user_dir, lib: d.roles, sets: d.sets, folders: d.folders, models: d.models });
   const order = id => { const i = S.models.models.findIndex(m => m.id === id); return i < 0 ? 99 : i; };
@@ -281,7 +282,7 @@ async function openFolder(path) {  // 폴더에 지금 들어 있는 역할 파�
 }
 async function refreshPending() {
   const F = S.F;
-  F.pending = F.roles.some(isProject) ? await api('/api/preview', { project: F.project, roles: F.roles }) : [];
+  F.pending = F.roles.some(r => isProject(r) || changed(r)) ? await api('/api/preview', { project: F.project, roles: F.roles }) : [];
 }
 let previewTimer, saveTimer;
 function schedulePreview() {
@@ -289,8 +290,8 @@ function schedulePreview() {
   previewTimer = setTimeout(async () => { await refreshPending(); if (page() === 'folders') renderStatus(); }, 350);
 }
 function saveLib(now) {  // 역할 보관함은 고치는 즉시 프로그램에 저장한다
-  clearTimeout(saveTimer);
-  const run = () => api('/api/library', { roles: S.lib });
+  clearTimeout(saveTimer); saveTimer = 0;
+  const run = () => { saveTimer = 0; return api('/api/library', { roles: S.lib }); };
   if (now) return run();
   saveTimer = setTimeout(run, 400);
 }
@@ -430,7 +431,7 @@ async function importRoles(roles) {  // 같은 이름의 역할은 내용을 바
   roles.forEach(s => {
     let r = F.roles.find(x => isProject(x) && x.name === s.name);
     if (!r) F.roles.push(r = newRole(s.name));
-    delete r.deleted; FIELDS.forEach(k => r[k] = s[k] || '');
+    delete r.deleted; FIELDS.forEach(k => { if (k in s) r[k] = s[k] || ''; });  // 세트에 없는 항목(예전 세트의 effort)은 기존 값을 둔다
   });
   await refreshPending();
   toast(F.pending.length ? `${roles.map(r => r.name).join(', ')} 역할을 넣었습니다. 변경 내용을 확인하고 적용하세요.` : '이 폴더에는 이미 같은 내용이 적용되어 있습니다.');
@@ -496,7 +497,7 @@ function renderFolderList() {
       ${f.exists ? `<div><div class="lbl">적용된 프로젝트 역할 ${f.roles.length}개</div><div class="chips">${f.roles.map(chip).join('') || '<span class="hint" style="margin:0">아직 없습니다.</span>'}</div></div>
       <div class="chips"><span class="badge ${f.hook ? 'ok' : 'warn'}">위임 기록 수집 ${f.hook ? '켜짐' : '꺼짐'}</span><span class="badge">위임 기록 ${f.records}건</span></div>`
         : '<div><span class="badge bad">폴더를 찾을 수 없음</span></div>'}
-      <div class="chips" style="margin-top:auto">${f.exists ? `<a class="btn small primary" style="text-decoration:none" href="#folders/${i}">열기</a>` : ''}<button class="btn small" onclick="removeFolder(${i})">목록에서 빼기</button></div></div>`).join('')}</div>`
+      <div class="chips" style="margin-top:auto">${f.exists ? `<a class="btn small primary" style="text-decoration:none" href="#folders/${i}">열기</a>` : ''}${f.registered ? `<button class="btn small" onclick="removeFolder(${i})">목록에서 빼기</button>` : '<span class="badge">목록에서 뺀 폴더 · 위임 기록만 남아 있음</span>'}</div></div>`).join('')}</div>`
       : `<div class="card empty"><b>등록한 폴더가 없습니다</b>위에 Claude Code를 실행하는 폴더의 경로를 넣고 추가하세요.</div>`}`;
 }
 async function addFolder() {
