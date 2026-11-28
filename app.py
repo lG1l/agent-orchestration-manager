@@ -34,8 +34,19 @@ def parse_role(text):
     for line in fm.splitlines():
         if ":" in line and not line.startswith((" ", "\t", "#")):
             k, v = line.split(":", 1)
-            fields[k.strip()] = v.strip().strip("\"'")
+            v = v.strip()
+            try:
+                fields[k.strip()] = json.loads(v) if v.startswith('"') else v.strip("'")
+            except ValueError:
+                fields[k.strip()] = v.strip("\"'")
     return fm, fields, body.strip("\n")
+
+
+def yaml_value(v):
+    """콜론·샵 등이 들어가 YAML이 깨질 수 있는 값은 따옴표로 감싼다."""
+    if ": " in v or " #" in v or v.endswith(":") or v[:1] in "[{\"'-&*!|>%@`#?,":
+        return json.dumps(v, ensure_ascii=False)
+    return v
 
 
 def read_roles(directory, source):
@@ -52,7 +63,7 @@ def render_role(path, role):
     파일이 없으면 새 역할 파일 전체를 만든다."""
     if not os.path.exists(path):
         vals = {k: " ".join(role.get(k, "").split()) for k in ("description", "model", "effort")}
-        lines = [f"name: {role['name']}"] + [f"{k}: {v}" for k, v in vals.items() if v]
+        lines = [f"name: {role['name']}"] + [f"{k}: {yaml_value(v)}" for k, v in vals.items() if v]
         return "", "---\n" + "\n".join(lines) + "\n---\n\n" + role["body"].strip("\n") + "\n"
     old = open(path).read()
     fm, f, body = parse_role(old)
@@ -68,9 +79,9 @@ def render_role(path, role):
         if not want[key]:  # 비우면 줄을 지워 Claude Code 기본값을 따르게 한다
             lines = [l for i, l in enumerate(lines) if i not in idx]
         elif idx:
-            lines[idx[0]] = f"{key}: {want[key]}"
+            lines[idx[0]] = f"{key}: {yaml_value(want[key])}"
         else:
-            lines.append(f"{key}: {want[key]}")
+            lines.append(f"{key}: {yaml_value(want[key])}")
     return old, "---\n" + "\n".join(lines) + "\n---\n\n" + role["body"].strip("\n") + "\n"
 
 
@@ -199,7 +210,13 @@ def load_delegations(project=None):
     if not os.path.exists(DELEGATIONS):
         return []
     known = {same_path(p): p for p in load_library()["folders"]}
-    recs = [json.loads(l) for l in open(DELEGATIONS) if l.strip()][::-1]
+    recs = []
+    for l in open(DELEGATIONS):
+        try:
+            recs.append(json.loads(l))
+        except ValueError:
+            continue  # 깨진 줄 하나 때문에 화면 전체가 멈추지 않게 건너뛴다
+    recs.reverse()
     for r in recs:
         r["folder"] = known.get(same_path(r.get("project") or ""), r.get("project") or "")
     return [r for r in recs if not project or same_path(r["folder"]) == same_path(project)]

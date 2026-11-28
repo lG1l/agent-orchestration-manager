@@ -1,0 +1,36 @@
+기준 4·5 확인: 위임 기록 후 서버를 새로 띄우고 GET /api/delegations, /api/raw 를 호출한 결과
+호출 방법: example-project 에서 claude -p 로 researcher, reviewer 역할을 각각 한 번씩 이름으로 호출
+코드 커밋: 0346771
+
+저장된 위임 기록: 모두 6건 (이번에 추가된 2건을 아래에 표시)
+
+--- 위임 2026-11-28 19:59:43 ---
+호출 ID   : toolu_01M3zj1YkKuCWVaEg3xqp1gz
+폴더      : ~/use/university/4-2/Software/소웨공 실습/실습과제구현/example-project
+세션      : 81caf950-f90d-407b-90cb-50b4efa8d49d
+역할      : researcher
+모델      : claude-haiku-5-5
+노력      : low
+요청      : 작업 디렉터리 ~/use/university/4-2/Software/<가림> 실습/실습과제구현/example-project 에 있는 calc.py 파일을 읽고, 그 파일에 정의된 함수 이름을 모두 조사해 주세요. 클래스 메서드가 있으면 구분해서 적어 주세요. 각 함수의 정의 줄 번호와 시그니처(인자)를 함께, 사실만 간단히 목록으로 보고해 주세요. calc.
+자식 ID   : aa215eaba78f6972f
+자식 원문   : ~/.claude/projects/-Users-USER-use-university-4-2-Software---------------example-project/81caf950-f90d-407b-90cb-50b4efa8d49d/subagents/agent-aa215eaba78f6972f.jsonl
+수행      : ['Glob **/calc.py', 'Read ~/use/university/4-2/Software/<가림> 실습/실습과제구현/example-project/calc.py']
+결과(앞)  : <tools-used-before-summary>Glob, Read</tools-used-before-summary>  calc.py는 1개 경로에만 있습니다: `~/use/university/4-2/Software/<가림> 실습/실습과제구현/example-project/calc.py`  - 클래스 메서드: 없음 - 모듈 수준 함수 2개:   - 줄 1: `
+원문 대조 : {'request': True, 'role': True, 'result': True}
+
+--- 위임 2026-11-28 20:00:01 ---
+호출 ID   : toolu_019UPHHNFzX9Zd77bLK6THq6
+폴더      : ~/use/university/4-2/Software/소웨공 실습/실습과제구현/example-project
+세션      : 65e90562-3284-4006-b9e3-93cf2fd13147
+역할      : reviewer
+모델      : claude-sonnet-5-5
+노력      : medium
+요청      : 작업 디렉터리 ~/use/university/4-2/Software/<가림> 실습/실습과제구현/example-project 의 calc.py를 검토해 줘. 버그(잘못된 결과, 예외 처리 누락, 경계값 문제 등)와 개선점을 찾아서, 각 항목마다 줄 번호, 문제 내용, 문제가 생기는 구체적인 입력 예시, 권장 수정 방향을 적어 줘. 심각도 순으로 정렬해 줘. 파
+자식 ID   : aeca2b69ff37f7676
+자식 원문   : ~/.claude/projects/-Users-USER-use-university-4-2-Software---------------example-project/65e90562-3284-4006-b9e3-93cf2fd13147/subagents/agent-aeca2b69ff37f7676.jsonl
+수행      : ['Read ~/use/university/4-2/Software/<가림> 실습/실습과제구현/example-project/calc.py']
+결과(앞)  : <tools-used-before-summary>Read</tools-used-before-summary>  # calc.py 검토 결과  파일은 수정하지 않고 읽기만 했다. 대상은 `~/use/university/4-2/Software/<가림> 실습/실습과제구현/example-project/calc.py`이고, 총 6줄에 함수 두 개가 있다. 아래는 코드를
+원문 대조 : {'request': True, 'role': True, 'result': True}
+
+
+전체 원문 대조: 6건 중 6건 일치 (요청·역할·결과)
