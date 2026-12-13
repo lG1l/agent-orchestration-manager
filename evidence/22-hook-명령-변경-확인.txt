@@ -1,13 +1,15 @@
+※ 경로 표기: 기록할 때 찍힌 프로그램 폴더의 위치를 <프로그램 폴더>로, Claude Code 세션 기록 폴더 이름을 <세션 기록 폴더>로 바꿔 적었다. 그 밖의 내용은 기록 당시 그대로다.
+
 hook 명령 변경 확인 (수정 커밋에서 실행)
 바꾼 것: hook 명령 끝에 '|| true'를 붙여, 프로그램 폴더를 옮기거나 지워 hook.py가 없어져도 종료 코드 0으로 끝나게 했다.
          예전 형식의 hook이 들어 있는 폴더는 다시 적용할 때 새로 추가하지 않고 그 자리에서 바꾼다.
 
 ## 예전 형식 hook이 들어 있는 폴더(example-project)에 다시 적용
-적용 전 hook: ['python3 "~/use/university/4-2/Software/<가림> 실습/실습과제구현/hook.py"']
+적용 전 hook: ['python3 "<프로그램 폴더>/hook.py"']
 적용 전 차이: ['settings.json']
 1번째 적용: 쓴 파일 ['settings.json']
 2번째 적용: 쓴 파일 []
-적용 뒤 hook: ['python3 "~/use/university/4-2/Software/소웨공 실습/실습과제구현/hook.py" || true'] / hook 수: 1
+적용 뒤 hook: ['python3 "<프로그램 폴더>/hook.py" || true'] / hook 수: 1
 폴더 화면의 위임 기록 수집 표시: [True]
 
 ## 기존 설정(permissions)만 있는 새 폴더에 저장한 역할 두 개를 적용

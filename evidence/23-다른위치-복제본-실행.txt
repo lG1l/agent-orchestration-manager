@@ -1,0 +1,22 @@
+확인한 것: 프로그램 폴더를 다른 위치에 새로 받아도 그대로 실행되는지 (2026-12-13)
+방법: 커밋 67b833c를 ~/orchestration-manager-demo 로 git clone 한 뒤, 그 사본에서 아래를 실행했다.
+      ORCH_PORT=8799 ORCH_NO_BROWSER=1 ORCH_USER_AGENTS="$PWD/fixtures/user-agents" python3 app.py
+      화면 캡처 15·16·17번은 이 사본의 화면이다.
+
+[1] 시작 직후 상태 (GET /api/state, /api/roles)
+폴더: ['~/orchestration-manager-demo/example-project'] / 저장된 역할: 0 / 개인 공통: ~/orchestration-manager-demo/fixtures/user-agents
+읽은 역할: [('researcher', '프로젝트', 'haiku', 'low'), ('reviewer', '프로젝트', 'sonnet', ''), ('planner', '개인 공통', 'opus', '')]
+
+[2] 역할 저장 → 세트 저장 → 예제 폴더에 두 번 적용 (POST /api/library, /api/sets, /api/preview, /api/apply)
+적용 전 차이: ['settings.json']
+1번째 적용: ['settings.json'] / 2번째 적용: []
+hook 명령: ['python3 "~/orchestration-manager-demo/hook.py" || true']
+
+[3] 예제 폴더에서 실제 위임 두 건 (claude -p, 허용 도구 Read,Grep,Glob,Agent,Task)
+researcher  claude-haiku-5-5   자식 ID a2c4f661f4a4d14e3  원문 대조 {'request': True, 'role': True, 'result': True}
+reviewer    claude-sonnet-5-5  자식 ID af8eea9cc4761606d  원문 대조 {'request': True, 'role': True, 'result': True}
+
+결과: 코드 수정 없이 다른 위치에서 실행됐다. 프로그램이 쓰는 경로는 app.py·hook.py가 놓인 폴더를 기준으로 계산한다.
+      적용한 폴더의 .claude/settings.json 에 들어가는 hook 명령만 전체 경로다. Claude Code가 그 폴더에서 hook을 실행하기 때문이다.
+Disclaimer: 같은 컴퓨터(macOS, python3 3.13)의 다른 폴더에서 확인했다. 다른 컴퓨터나 Windows에서는 확인하지 않았다.
+            프로그램 폴더를 옮긴 뒤 이미 적용해 둔 폴더에 다시 적용하면 hook이 두 개가 되는 문제(Inspection 지적 7)는 그대로 남아 있다.
