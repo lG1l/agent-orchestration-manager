@@ -81,10 +81,10 @@ if __name__ == "__main__":
             message = (json.load(sys.stdin).get("tool_input") or {}).get("command") or ""
         except ValueError:
             message = ""
-        found = re.search(r"\bgit\b[^|;&]*\b(commit|push)\b", message)
+        found = re.findall(r"\bgit\b[^|;&]*\b(commit|push)\b", message)
         if not found:
             sys.exit(0)
-        mode = "all" if found.group(1) == "push" else "changes"
+        mode = "all" if "push" in found else "changes"
     hits = check(mode, message)
     if hits:
         sys.stderr.write(f"공개 Repo에 올라가면 안 되는 내용이 {len(hits)}곳 있습니다. 지우거나 ~ 로 바꾼 뒤 다시 하세요.\n" + "\n".join(hits[:40]) + "\n")

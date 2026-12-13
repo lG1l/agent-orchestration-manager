@@ -1,13 +1,16 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python3 -m unittest:*)",
-      "Bash(python3 .claude/hooks/check_public.py:*)"
+      "Bash(python3 -m unittest discover -s tests)",
+      "Bash(python3 .claude/hooks/check_public.py --changes)",
+      "Bash(python3 .claude/hooks/check_public.py --all)"
     ],
     "ask": [
       "Bash(git push:*)",
       "Bash(gh repo create:*)",
-      "Bash(codex exec:*)"
+      "Bash(codex exec:*)",
+      "Edit(.claude/settings.json)",
+      "Edit(.claude/hooks/**)"
     ],
     "deny": [
       "Read(./.env)",
@@ -21,13 +24,23 @@
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/check_public.py\"" }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/check_public.py\""
+          }
+        ]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
-        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_tests.py\"" }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_tests.py\""
+          }
+        ]
       }
     ]
   }

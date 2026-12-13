@@ -16,8 +16,8 @@ Claude Code와 Codex의 서브에이전트 설정을 GUI에서 편집·적용하
 - 만드는 것은 실제 제품 동작과 맞는지 확인한다. 문서만 보고 짐작해서 만들지 않는다.
 
 ## 권한 (`.claude/settings.json`)
-- 묻지 않고 해도 되는 것: 자동 검사, 공개 전 검사.
-- 매번 사람에게 확인받는 것: `git push`, `gh repo create`, `codex exec`(유료 실행).
+- 묻지 않고 해도 되는 것: 자동 검사, 공개 전 검사(정해진 명령 그대로만).
+- 매번 사람에게 확인받는 것: `git push`, `gh repo create`, `codex exec`(유료 실행), `.claude/settings.json`과 `.claude/hooks/` 수정.
 - 금지: `.env` 읽기, `~/.codex/auth.json` 읽기, `~/.codex/`와 `~/.claude/agents/`를 직접 고치기.
   개인 공통 역할이 필요한 확인은 `fixtures/user-agents`와 `ORCH_USER_AGENTS`로 대신한다.
 - Codex의 폴더 신뢰와 Hook 허용은 사용자가 Codex 안에서 직접 한다. 그것을 대신 해 주는 옵션이나 설정 파일 수정은 쓰지 않는다.
