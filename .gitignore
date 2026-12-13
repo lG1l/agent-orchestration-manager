@@ -27,3 +27,6 @@ build/
 data/
 example-project/.claude/settings.json
 example-project/.codex/hooks.json
+
+# 공개 전 검사에 쓰는 개인 식별어 목록 (올리면 그것부터 공개된다)
+.claude/private-patterns.txt

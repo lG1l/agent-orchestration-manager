@@ -63,3 +63,17 @@ test_same_name_twice_in_one_folder_is_reported (test_app.Validation) ... ok
 Ran 23 tests in 1.892s
 
 OK (skipped=4)
+
+# Claude Code·Codex가 설치되지 않은 환경(빈 HOME, 기본 PATH)에서 실행
+$ env -i HOME=<빈 폴더> PATH=/usr/bin:/bin LANG=C python3 -m unittest discover -s tests   # Python 3.9.6
+...sss.......s.........
+----------------------------------------------------------------------
+Ran 23 tests in 1.880s
+
+OK (skipped=4)
+$ env -i HOME=<빈 폴더> PATH=/usr/bin:/bin LANG=C python3 -m unittest discover -s tests   # Python 3.13.9
+.......................
+----------------------------------------------------------------------
+Ran 23 tests in 1.866s
+
+OK
