@@ -1,0 +1,44 @@
+공개 후 확인 (2026-12-13)
+
+[1] 공개 직전 이력 전체 검사
+- 공개 전에 이력을 정리했다: 커밋 작성자 정보를 GitHub 계정의 noreply 주소로 바꾸고, 예전 화면 캡처와 예전 증빙 속 개인 식별어·홈 폴더 경로를 지웠다. 최종 파일 내용은 정리 전과 같다(tree 해시 동일).
+$ python3 .claude/hooks/check_public.py --all
+공개 전 검사: 걸린 내용이 없습니다.
+- 이력의 모든 객체(blob·commit 128개)를 따로 훑은 결과: 개인 식별어 0, 홈 폴더 절대 경로 0, Key 모양 0, noreply가 아닌 메일 주소 0
+- 커밋 작성자·커밋한 사람: 1종 (GitHub 계정의 noreply 주소)
+- 지금은 없고 이력에만 남은 파일: 0개
+
+[2] 공개 Repo를 새로 받아 실행 (로그인하지 않은 상태)
+$ git clone https://github.com/lG1l/agent-orchestration-manager.git
+$ cd agent-orchestration-manager
+$ /usr/bin/python3 -m unittest discover -s tests        (macOS 기본 Python 3.9.6, 커밋 a5e67d3)
+OK (skipped=4)
+$ ORCH_PORT=8799 ORCH_NO_BROWSER=1 ORCH_DATA=<임시 폴더> /usr/bin/python3 app.py
+- GET /api/state → 등록된 폴더: example-project
+- GET / → 200 (화면 87367바이트)
+- POST /api/quit → {}
+- 브라우저에서 로그인하지 않고 Repo 페이지를 열었다: 공개(Public)로 보이고, README의 그림 6장이 모두 불러와졌다.
+
+[3] GitHub Actions
+- 첫 실행(49098297907, 커밋 a5e67d3): 실패. 6개 조합 중 2개가 실패했다.
+  · ubuntu-latest / Python 3.9: Python 설치 단계에서 실패. "The version '3.9' with architecture 'x64' was not found for Ubuntu 26.04."
+  · ubuntu-latest / Python 3.13: 자동 검사 단계가 실패(exit code 1). 로그인 없이는 실행 로그를 볼 수 없어 어느 검사가 실패했는지는 읽지 못했다.
+- 찾은 결함: 적용 이력의 id를 1/1000초 단위 시각으로 만들어, 같은 순간에 두 번 적용하면 id가 겹쳤다.
+  시각을 멈춘 채 검사를 돌려 재현했다.
+  test_restore_reverts_only_files_still_as_the_program_wrote_them
+  AssertionError: Lists differ: [True, True] != [True, False]
+- 고친 것(커밋 28dd92e): id가 앞선 기록과 겹치지 않게 했고(app.py add_history), 같은 순간의 두 적용을 보는 검사를 추가했다.
+  Ubuntu·3.9 조합은 실행 환경에 Python 3.9가 없어 뺐다. 3.9는 macOS에서 검사한다.
+- 고친 뒤 실행(49098615206, 커밋 28dd92e): 성공
+  unittest (ubuntu-latest, 3.11) success
+  unittest (ubuntu-latest, 3.13) success
+  unittest (macos-latest, 3.9) success
+  unittest (macos-latest, 3.11) success
+  unittest (macos-latest, 3.13) success
+- 남는 점: 첫 실행의 Ubuntu·3.13 실패가 이 결함 때문이었는지는 로그로 확인하지 못했다. 고친 뒤 한 번의 실행이 통과했다는 것까지가 확인한 내용이다.
+
+[4] 고친 뒤 로컬 자동 검사
+$ python3 -m unittest discover -s tests            (Python 3.13.9)
+Ran 31 tests in 2.667s  OK 
+$ /usr/bin/python3 -m unittest discover -s tests   (Python 3.9.6)
+Ran 31 tests in 2.666s  OK (skipped=4) 

@@ -145,7 +145,7 @@ Codex 위임 기록에는 역할에 넘긴 요청 원문이 없습니다. Codex�
 | [`.claude/hooks/check_public.py`](.claude/hooks/check_public.py) | Hook (PreToolUse) | 에이전트가 `git commit`·`git push`를 하려 할 때 비밀값, 메일 주소, 홈 폴더 절대 경로, 개인 식별어를 검사해 걸리면 막습니다. |
 | [`.claude/skills/verify/SKILL.md`](.claude/skills/verify/SKILL.md) | Skill | 동작 확인 절차: 자동 검사 → 시험용 서버 → API 확인 → 화면 확인 → 실제 제품 확인 → 끝내기 → 증빙 |
 | [`.claude/agents/inspector.md`](.claude/agents/inspector.md) | 서브에이전트 | 읽기 전용(Read, Grep, Glob) 점검 역할. 구현을 요구사항과 대조해 보고하고 파일은 고치지 않습니다. |
-| [`.github/workflows/test.yml`](.github/workflows/test.yml) | CI | push와 pull request마다 Ubuntu·macOS, Python 3.9·3.11·3.13에서 자동 검사를 돌리도록 설정했습니다. |
+| [`.github/workflows/test.yml`](.github/workflows/test.yml) | CI | push와 pull request마다 Ubuntu·macOS, Python 3.9·3.11·3.13에서 자동 검사를 돌립니다. Ubuntu 실행 환경에는 Python 3.9가 없어 그 조합만 뺐습니다. |
 
 `.claude/settings.json`의 권한:
 
@@ -191,7 +191,8 @@ python3 -m unittest discover -s tests
 - 다른 위치에 받은 복제본에서 실행, 프로그램 폴더를 옮긴 뒤 다시 적용: `evidence/23-…txt`, `evidence/26-…txt`
 - 실제 Codex(0.172.0)에서 역할 파일 인식 조건과 Hook에 들어오는 입력: `evidence/29-…txt`
 - README의 "바로 해 보기"를 새 복제본에서 그대로 따라 하기 (프로그램은 Python 3.9로 실행): `evidence/30-…txt`
-- 자동 검사 30개: Python 3.13과 3.9에서 통과 (`evidence/32-…txt`)
+- 자동 검사 31개: Python 3.13과 3.9에서 통과 (`evidence/33-…txt`)
+- 공개한 뒤: 이력 전체에 Key·개인 정보가 없는지 검사, 공개 Repo를 새로 받아 실행, GitHub Actions(Ubuntu의 Python 3.11·3.13, macOS의 3.9·3.11·3.13) 통과: `evidence/33-…txt`
 - 최종 점검에서 나온 결함을 고친 뒤의 동작(여러 줄 머리말, 홈 폴더 등록 거절, 잘못된 요청의 오류 응답)과 비교 평가 재실행: `evidence/32-…txt`
 - 비교 평가(조건마다 1회): 이미 쓰던 설정이 있는 폴더에서 역할 만들기, 모델만 바꾸기, 구성 전환, 복원을 이 프로그램으로 수행하고 스크립트로 판정했습니다. 판정 항목을 모두 통과했고 기존 설정이 보존됐습니다. 같은 과제를 Claude Code에 자연어로 요청하는 쪽은 첫 과제만 했습니다. 사람 없이 돌리면 Claude Code가 역할 파일 쓰기에 승인을 요구해 다음 과제부터 막혔기 때문이고, 실패가 아니라 수행하지 못한 것입니다. 어느 쪽이 낫다는 결론은 내리지 않았습니다: `evidence/31-…txt`
 
