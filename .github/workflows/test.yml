@@ -12,6 +12,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ["3.9", "3.11", "3.13"]  # 3.9에서는 Codex 역할 파일(TOML) 검사를 건너뛴다
+        exclude:
+          - os: ubuntu-latest  # 이 실행 환경에는 Python 3.9가 제공되지 않는다. 3.9는 macOS에서 검사한다
+            python: "3.9"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

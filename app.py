@@ -426,7 +426,8 @@ def load_history():
 
 def add_history(project, files, label, restores=None):
     hist = load_history()
-    hist.append({"id": str(int(time.time() * 1000)), "time": time.strftime("%Y-%m-%d %H:%M:%S"), "project": project,
+    new_id = max([int(time.time() * 1000)] + [int(h["id"]) + 1 for h in hist])  # 같은 순간에 두 번 적용해도 겹치지 않게
+    hist.append({"id": str(new_id), "time": time.strftime("%Y-%m-%d %H:%M:%S"), "project": project,
                  "label": label, "restores": restores, "undone": False,
                  "files": [{"path": p, "before": old, "after": new} for p, old, new in files]})
     mine = [h for h in hist if same_path(h["project"]) == same_path(project)]

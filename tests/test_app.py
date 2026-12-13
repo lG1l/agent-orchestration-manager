@@ -269,6 +269,15 @@ class ConflictAndRestore(Case):
         self.assertIn("error", app.restore(self.project, view[0]["id"]))  # 같은 적용을 두 번 되돌릴 수 없다
         self.assertFalse(any(h.get("restorable") for h in app.history_view(self.project)))  # 그 앞의 적용으로 더 거슬러 가지 않는다
 
+    def test_applies_at_the_same_instant_get_different_ids(self):
+        self.addCleanup(setattr, app.time, "time", app.time.time)
+        app.time.time = lambda: 1800000000.0
+        self.put(RESEARCHER, ".claude", "agents", "researcher.md")
+        self.apply(app.folder_roles(self.project))
+        self.apply([self.new_role("claude", "writer")])
+        ids = [h["id"] for h in app.load_history()]
+        self.assertEqual(len(set(ids)), 2, ids)
+
     def test_failure_in_the_middle_rolls_back_what_was_written(self):
         first = self.put(RESEARCHER, ".claude", "agents", "researcher.md")
         blocked = self.path(".claude", "agents", "blocked.md")
