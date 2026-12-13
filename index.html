@@ -196,6 +196,17 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
 .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .tabs button span { opacity: .7; font-size: 12px; margin-left: 2px; }
 
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.badge.cc { background: #fbeee6; color: #a3501c; }
+.badge.cx { background: #e4f4ef; color: #0f6b57; }
+.status.bad { background: var(--bad-bg); border-color: #f3c1bc; color: var(--bad); }
+.prob { display: flex; gap: 10px; padding: 9px 12px; border-radius: 8px; margin-bottom: 8px; font-size: 13px; }
+.prob b { flex: none; }
+.prob span { color: var(--text); }
+.prob.error { background: var(--bad-bg); color: var(--bad); }
+.prob.warn { background: var(--warn-bg); color: var(--warn); }
+.sync b + b, .sync .gap { margin-top: 8px; }
+
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1c2029; color: #fff; padding: 10px 18px; border-radius: 9px; font-weight: 500; z-index: 20; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
 [hidden] { display: none !important; }
 </style>
@@ -203,7 +214,7 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
 <body>
 <div class="app">
   <nav class="nav">
-    <div class="brand"><b>오케스트레이션 설정 관리자</b><span>Claude Code 역할 설정 · 위임 기록</span></div>
+    <div class="brand"><b>오케스트레이션 설정 관리자</b><span>Claude Code · Codex 역할 설정 · 위임 기록</span></div>
     <a href="#roles" data-page="roles"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3.2 3.3-5 6.5-5s5.7 1.8 6.5 5"/></svg>역할 설정<span class="count" id="n-roles"></span></a>
     <a href="#sets" data-page="sets"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6.5 10 3l7 3.5-7 3.5-7-3.5ZM3 10l7 3.5 7-3.5M3 13.5 10 17l7-3.5"/></svg>구성 세트<span class="count" id="n-sets"></span></a>
     <a href="#folders" data-page="folders"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 6V15.5h15V7.5H10L8.2 5H2.5Z"/></svg>폴더<span class="count" id="n-folders"></span></a>
@@ -220,8 +231,10 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
 
 <script>
 /* lib: 프로그램에 저장한 역할, F: 지금 열어 둔 폴더의 편집 상태 */
-const S = { home: '', userDir: '', lib: [], libSel: 0, sets: {}, folders: [], recs: [], recFolder: '', cmp: {}, F: null,
-            models: { aliases: [], models: [], all_efforts: [], effort_labels: {} } };
+const NO_CATALOG = { aliases: [], models: [], all_efforts: [], effort_labels: {} };
+const S = { home: '', lib: [], libSel: 0, sets: {}, folders: [], recs: [], recFolder: '', cmp: {}, F: null,
+            products: { claude: { label: 'Claude Code', user_dir: '', available: true, models: NO_CATALOG },
+                        codex: { label: 'Codex', user_dir: '', available: true, models: NO_CATALOG } } };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const api = async (url, body) => {
@@ -238,51 +251,64 @@ const go = h => { if (location.hash === h) render(); else location.hash = h; };
 let toastTimer;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3200); }
 
-/* ---------- 용어: 모델과 노력의 표시 이름은 여기 한 곳에서만 만든다 ---------- */
+/* ---------- 용어: 제품·모델·노력의 표시 이름은 여기 한 곳에서만 만든다 ---------- */
 const NO_MODEL = '메인 대화와 같은 모델';
 const NO_EFFORT = '기본값';
-const modelById = id => S.models.models.find(m => m.id === id);
-const aliasOf = v => S.models.aliases.find(a => a.id === v);
-const familyOf = a => (modelById(a.target) || {}).family || a.id[0].toUpperCase() + a.id.slice(1);
-function modelLabel(v) {  // Claude Code 앱처럼 실제 버전 이름으로 보여 준다 (sonnet -> Sonnet 5.5)
+const PRODUCTS = ['claude', 'codex'];
+const P = r => r && r.product === 'codex' ? 'codex' : 'claude';  // 역할이 속한 제품
+const PL = p => S.products[p].label;
+const PS = p => p === 'codex' ? 'Codex' : 'Claude';
+const M = p => S.products[p].models;
+const ptag = r => `<span class="badge ${P(r) === 'codex' ? 'cx' : 'cc'}">${PL(P(r))}</span>`;
+const modelById = (id, p) => M(p).models.find(m => m.id === id);
+const aliasOf = (v, p) => M(p).aliases.find(a => a.id === v);
+const familyOf = (a, p) => (modelById(a.target, p) || {}).family || a.id[0].toUpperCase() + a.id.slice(1);
+function modelLabel(v, p = 'claude') {  // Claude Code 앱처럼 실제 버전 이름으로 보여 준다 (sonnet -> Sonnet 5.5)
   if (!v || v === 'inherit') return NO_MODEL;
-  const a = aliasOf(v), m = modelById(a ? a.target : v);
-  return m ? m.name : a ? familyOf(a) : v;
+  const a = aliasOf(v, p), m = modelById(a ? a.target : v, p);
+  return m ? m.name : a ? familyOf(a, p) : v;
 }
-const runModel = v => { const a = aliasOf(v); return modelById(a ? a.target : v); };  // 실제로 실행될 모델(알 수 없으면 undefined)
-const effortLabel = e => e ? (S.models.effort_labels[e] || e) : NO_EFFORT;
-const roleSummary = r => modelLabel(r.model) + ' · 노력 ' + effortLabel(r.effort);
-const chip = r => `<span class="badge">${esc(r.name)} · ${esc(roleSummary(r))}</span>`;
+const runModel = (v, p) => { const a = aliasOf(v, p); return modelById(a ? a.target : v, p); };  // 실제로 실행될 모델(알 수 없으면 undefined)
+const effortLabel = (e, p = 'claude') => e ? (M(p).effort_labels[e] || e) : NO_EFFORT;
+const roleSummary = r => modelLabel(r.model, P(r)) + ' · 노력 ' + effortLabel(r.effort, P(r));
+const chip = r => `<span class="badge">${PS(P(r))} · ${esc(r.name)} · ${esc(roleSummary(r))}</span>`;
 const isProject = r => r.source === '프로젝트';
+const readOnly = r => !!r.error || (P(r) === 'codex' && !isProject(r));  // Codex 개인 공통 역할과 문법이 깨진 파일은 보기만 한다
 const FIELDS = ['model', 'effort', 'description', 'body'];
 const same = (a, b) => FIELDS.every(k => (a[k] || '') === (b[k] || ''));
 const diskOf = r => S.F.disk.find(d => d.path === r.path);
 const isNew = r => !diskOf(r);  // 아직 파일로 만들어지지 않은 역할
 const changed = r => { const d = diskOf(r); return d && !same(r, d); };
-const libOf = name => S.lib.find(r => r.name === name);
-const newRole = (name, from = {}) => ({ source: '프로젝트', path: S.F.project + '/.claude/agents/' + name + '.md', name,
+const sameName = (r, pick) => S.F.roles.filter(x => x !== r && !x.deleted && P(x) === P(r) && x.name === r.name && pick(x)).length > 0;
+const dup = r => isProject(r) && !r.deleted && sameName(r, isProject);  // 이 폴더에 같은 이름의 역할 파일이 또 있음
+const shadow = r => isProject(r) && sameName(r, x => !isProject(x));    // 개인 공통 역할과 이름이 같음
+const libOf = (name, p) => S.lib.find(r => r.name === name && P(r) === p);
+const agentsDir = p => S.F.project + (p === 'codex' ? '/.codex/agents' : '/.claude/agents');
+const rolePath = (name, p) => agentsDir(p) + '/' + name + (p === 'codex' ? '.toml' : '.md');
+const newRole = (name, from, p) => ({ product: p, source: '프로젝트', path: rolePath(name, p), name,
   model: from.model || '', effort: from.effort || '', description: from.description || '', body: from.body || '' });
 
 /* ---------- 데이터 ---------- */
 async function loadState() {
   if (saveTimer) await saveLib(true);  // 대기 중인 역할 저장을 먼저 끝낸다. 아니면 서버의 예전 내용이 방금 고친 것을 덮어쓴다
   const d = await api('/api/state');
-  Object.assign(S, { home: d.home, userDir: d.user_dir, lib: d.roles, sets: d.sets, folders: d.folders, models: d.models });
-  const order = id => { const i = S.models.models.findIndex(m => m.id === id); return i < 0 ? 99 : i; };
-  S.models.aliases.sort((a, b) => order(a.target) - order(b.target));  // 앱의 모델 메뉴와 같은 순서
+  Object.assign(S, { home: d.home, products: d.products, lib: d.roles, sets: d.sets, folders: d.folders });
+  const order = id => { const i = M('claude').models.findIndex(m => m.id === id); return i < 0 ? 99 : i; };
+  M('claude').aliases.sort((a, b) => order(a.target) - order(b.target));  // 앱의 모델 메뉴와 같은 순서
   S.recs = await api('/api/delegations');
   S.libSel = Math.min(S.libSel, Math.max(0, S.lib.length - 1));
 }
+const NO_PENDING = { diff: [], problems: [], conflicts: [] };
 async function openFolder(path) {  // 폴더에 지금 들어 있는 역할 파일을 그대로 읽어 온다
   const d = await api('/api/roles?project=' + encodeURIComponent(path));
   const keep = S.F && S.F.project === d.project ? (S.F.roles[S.F.sel] || {}).path : '';
-  S.F = { project: d.project, hook: d.hook, roles: d.roles, disk: clone(d.roles), sel: 0, pending: [] };
+  S.F = { project: d.project, hook: d.hook, roles: d.roles, disk: clone(d.roles), base: d.base, history: d.history, sel: 0, pending: NO_PENDING };
   S.F.sel = Math.max(0, S.F.roles.findIndex(r => r.path === keep));
   await refreshPending();
 }
-async function refreshPending() {
+async function refreshPending() {  // base: 화면이 읽었을 때의 파일 지문. 그 뒤 밖에서 바뀐 파일을 서버가 가려낸다
   const F = S.F;
-  F.pending = F.roles.some(r => isProject(r) || changed(r)) ? await api('/api/preview', { project: F.project, roles: F.roles }) : [];
+  F.pending = F.roles.some(r => isProject(r) || changed(r)) ? await api('/api/preview', { project: F.project, roles: F.roles, base: F.base }) : NO_PENDING;
 }
 let previewTimer, saveTimer;
 function schedulePreview() {
@@ -303,10 +329,14 @@ function renderChrome() {
   $('n-sets').textContent = Object.keys(S.sets).length || '';
   $('n-folders').textContent = S.folders.length || '';
   $('n-records').textContent = S.recs.length || '';
-  const m = S.models;
-  $('sync').innerHTML = m.synced
-    ? `<b><span class="dot"></span>모델 목록 동기화됨</b>Claude Code ${esc(m.claude_version || '')}<br>${esc(m.fetched_at)} 갱신`
-    : `<b><span class="dot off"></span>모델 목록을 찾지 못함</b>Claude Code를 한 번 실행하면 계정의 모델 목록을 가져옵니다.`;
+  const c = M('claude'), x = M('codex');
+  $('sync').innerHTML = (c.synced
+    ? `<b><span class="dot"></span>Claude Code 모델 목록</b>${esc(c.claude_version ? 'v' + c.claude_version + ' · ' : '')}${esc(c.fetched_at)} 갱신`
+    : `<b><span class="dot off"></span>Claude Code 모델 목록 없음</b>Claude Code를 한 번 실행하면 계정의 모델 목록을 가져옵니다.`)
+    + '<div class="gap"></div>' + (!S.products.codex.available
+    ? `<b><span class="dot off"></span>Codex 기능 꺼짐</b>Python 3.11 이상으로 실행하면 켜집니다.`
+    : x.synced ? `<b><span class="dot"></span>Codex 모델 목록</b>설치된 Codex에서 ${x.models.length}개를 읽음`
+    : `<b><span class="dot off"></span>Codex 모델 목록 없음</b>Codex를 찾지 못했습니다. 모델 이름은 직접 적을 수 있습니다.`);
 }
 function render() {
   renderChrome();
@@ -319,38 +349,47 @@ function modal(title, sub, body, footer, width) {
 }
 
 /* ---------- 모델·노력·설명·지침 입력란 (역할 설정과 폴더 화면이 함께 쓴다) ---------- */
-function fieldsHTML(r) {
-  const m = S.models, known = new Set(['', 'inherit', ...m.aliases.map(a => a.id), ...m.models.map(x => x.id)]);
-  const opt = (v, label, off) => `<option value="${esc(v)}" ${v === (r.model || '') ? 'selected' : ''} ${off ? 'disabled' : ''}>${esc(label)}</option>`;
-  const run = runModel(r.model), a = aliasOf(r.model), targets = new Set(m.aliases.map(x => x.target));
+function fieldsHTML(r, ro) {
+  const p = P(r), label = PL(p), m = M(p), dis = ro ? 'disabled' : '';
+  const known = new Set(['', 'inherit', ...m.aliases.map(a => a.id), ...m.models.map(x => x.id)]);
+  const opt = (v, text, off) => `<option value="${esc(v)}" ${v === (r.model || '') ? 'selected' : ''} ${off ? 'disabled' : ''}>${esc(text)}</option>`;
+  const run = runModel(r.model, p), a = aliasOf(r.model, p), targets = new Set(m.aliases.map(x => x.target));
   const more = m.models.filter(x => !targets.has(x.id) || x.id === r.model);  // 최신 모델과 겹치는 버전은 이미 골라 둔 경우에만 보인다
+  if (p === 'codex') more.sort((a, b) => b.usable - a.usable);  // 기본 목록에 나오는 모델을 앞에 둔다
+  const moreText = x => x.name + (p === 'codex' ? (x.usable ? '' : ' (기본 목록에 없음)')
+    : (targets.has(x.id) ? ' (이 버전으로 고정)' : '') + (x.usable ? '' : ` (Claude Code ${x.needs_version} 이상 필요)`));
   let modelHint = '메인 대화에서 쓰고 있는 모델을 그대로 사용합니다.';
-  if (a) modelHint = `${esc(familyOf(a))} 계열의 현재 버전입니다. 새 버전이 나오면 자동으로 그 버전으로 바뀝니다.`;
+  if (a) modelHint = `${esc(familyOf(a, p))} 계열의 현재 버전입니다. 새 버전이 나오면 자동으로 그 버전으로 바뀝니다.`;
+  else if (run && p === 'codex') modelHint = run.usable ? '이 모델로 실행됩니다.' : 'Codex의 기본 모델 목록에는 나오지 않는 모델입니다. 계정에 따라 쓸 수 없을 수 있습니다.';
   else if (run) modelHint = '이 버전으로 고정됩니다. 새 버전이 나와도 바뀌지 않습니다.';
-  else if (r.model && r.model !== 'inherit') modelHint = '모델 목록에 없는 값입니다. 적힌 그대로 Claude Code에 전달됩니다.';
-  const supported = run ? run.efforts : m.all_efforts;
-  const effBtn = (v, label) => `<button class="${(r.effort || '') === v ? 'on' : ''}" ${v && !supported.includes(v) ? 'disabled' : ''} onclick="setField('effort','${v}',true)">${esc(label)}</button>`;
-  let effHint = r.effort ? `이 역할은 항상 노력 <b>${esc(effortLabel(r.effort))}</b> 수준으로 실행됩니다.` : '메인 대화의 노력 설정을 그대로 따릅니다.', effWarn = false;
-  if (run && !run.efforts.length) effHint = `${esc(run.name)} 모델은 노력을 조절할 수 없습니다.`;
-  else if (run && r.effort && !run.efforts.includes(r.effort)) { effWarn = true; effHint = `${esc(run.name)} 모델은 ${esc(effortLabel(r.effort))} 수준을 지원하지 않아, 지원하는 가장 높은 수준으로 낮춰 실행됩니다.`; }
-  else if (run && run.efforts.length < m.all_efforts.length) effHint += ` 흐리게 표시된 수준은 ${esc(run.name)} 모델이 지원하지 않습니다.`;
+  else if (r.model && r.model !== 'inherit') modelHint = `모델 목록에 없는 값입니다. 적힌 그대로 ${label}에 전달됩니다.`;
+  const free = !m.models.length && !m.aliases.length;  // 모델 목록을 읽지 못한 제품은 이름을 직접 적는다
+  const supported = run && run.efforts.length ? run.efforts : m.all_efforts;
+  const effBtn = (v, text) => `<button class="${(r.effort || '') === v ? 'on' : ''}" ${ro || (v && !supported.includes(v)) ? 'disabled' : ''} onclick="setField('effort','${v}',true)">${esc(text)}</button>`;
+  const efforts = [...m.all_efforts, ...(r.effort && !m.all_efforts.includes(r.effort) ? [r.effort] : [])];
+  let effHint = r.effort ? `이 역할은 항상 노력 <b>${esc(effortLabel(r.effort, p))}</b> 수준으로 실행됩니다.` : '메인 대화의 노력 설정을 그대로 따릅니다.', effWarn = false;
+  if (run && !run.efforts.length && p === 'claude') effHint = `${esc(run.name)} 모델은 노력을 조절할 수 없습니다.`;
+  else if (run && r.effort && !supported.includes(r.effort)) { effWarn = true; effHint = `${esc(run.name)} 모델은 ${esc(effortLabel(r.effort, p))} 수준을 지원하지 않` + (p === 'claude' ? '아, 지원하는 가장 높은 수준으로 낮춰 실행됩니다.' : '습니다. Codex가 이 설정을 받아들이지 않을 수 있습니다.'); }
+  else if (run && supported.length < m.all_efforts.length) effHint += ` 흐리게 표시된 수준은 ${esc(run.name)} 모델이 지원하지 않습니다.`;
   return `<div class="two">
       <div class="field"><label>모델</label><div class="desc">이 역할이 일할 때 사용할 모델</div>
-        <select onchange="setField('model',this.value,true)">
+        ${free ? `<input type="text" value="${esc(r.model)}" spellcheck="false" placeholder="비워 두면 ${NO_MODEL}" oninput="setField('model',this.value)" ${dis}>
+          <div class="hint">${label}의 모델 목록을 읽지 못해 이름을 직접 적습니다. 비워 두면 메인 대화의 모델을 씁니다.</div>`
+        : `<select onchange="setField('model',this.value,true)" ${dis}>
           ${opt('', NO_MODEL)}${r.model === 'inherit' ? opt('inherit', NO_MODEL) : ''}
-          <optgroup label="최신 모델">${m.aliases.map(x => opt(x.id, modelLabel(x.id))).join('')}</optgroup>
-          ${more.length ? `<optgroup label="더 많은 모델">${more.map(x => opt(x.id, x.name + (targets.has(x.id) ? ' (이 버전으로 고정)' : '') + (x.usable ? '' : ` (Claude Code ${x.needs_version} 이상 필요)`), !x.usable)).join('')}</optgroup>` : ''}
+          ${m.aliases.length ? `<optgroup label="최신 모델">${m.aliases.map(x => opt(x.id, modelLabel(x.id, p))).join('')}</optgroup>` : ''}
+          ${more.length ? `<optgroup label="${p === 'codex' ? 'Codex 모델' : '더 많은 모델'}">${more.map(x => opt(x.id, moreText(x), p === 'claude' && !x.usable)).join('')}</optgroup>` : ''}
           ${known.has(r.model || '') ? '' : `<optgroup label="직접 적힌 값">${opt(r.model, r.model)}</optgroup>`}
         </select>
-        <div class="hint">${modelHint}</div></div>
+        <div class="hint">${modelHint}</div>`}</div>
       <div class="field"><label>노력</label><div class="desc">답하기 전에 얼마나 깊이 생각할지. 높을수록 느리고 비용이 큽니다.</div>
-        <div class="seg">${effBtn('', NO_EFFORT)}${m.all_efforts.map(e => effBtn(e, effortLabel(e))).join('')}</div>
+        <div class="seg">${effBtn('', NO_EFFORT)}${efforts.map(e => effBtn(e, effortLabel(e, p))).join('')}</div>
         <div class="hint ${effWarn ? 'warn' : ''}">${effHint}</div></div>
     </div>
-    <div class="field"><label>역할 설명</label><div class="desc">Claude Code가 어떤 일을 이 역할에 맡길지 판단할 때 읽는 한 줄 설명</div>
-      <input type="text" value="${esc(r.description)}" oninput="setField('description',this.value)"></div>
+    <div class="field"><label>역할 설명</label><div class="desc">${label}가 어떤 일을 이 역할에 맡길지 판단할 때 읽는 한 줄 설명</div>
+      <input type="text" value="${esc(r.description)}" oninput="setField('description',this.value)" ${dis}></div>
     <div class="field"><label>지침</label><div class="desc">역할이 일을 시작할 때 받는 지시문. 해야 할 일, 지켜야 할 규칙, 보고 형식을 적습니다.</div>
-      <textarea rows="12" oninput="setField('body',this.value)">${esc(r.body)}</textarea></div>`;
+      <textarea rows="12" oninput="setField('body',this.value)" ${dis}>${esc(r.body)}</textarea></div>`;
 }
 function setField(key, value, redraw) {
   if (page() === 'roles') {
@@ -361,41 +400,54 @@ function setField(key, value, redraw) {
     renderSide(); if (redraw) renderEditor();
   }
 }
+const NAME_RULE = { claude: [/^[a-z0-9][a-z0-9-]*$/, '영문 소문자, 숫자, 하이픈(-)'], codex: [/^[a-z0-9][a-z0-9_-]*$/, '영문 소문자, 숫자, 하이픈(-), 밑줄(_)'] };
+let newProduct = 'claude';
 function askName(where) {
+  const cx = S.products.codex.available;
   modal('역할 추가', where === 'lib' ? '새 역할을 만들어 이 프로그램에 저장합니다.' : '이 폴더에만 쓰는 새 역할을 만듭니다.',
-    `<div style="padding-bottom:18px"><input type="text" id="newname" placeholder="역할 이름 (예: tester)" spellcheck="false" onkeydown="if(event.key==='Enter')createRole('${where}')">
-      <div class="hint" id="newhint">영문 소문자, 숫자, 하이픈(-)만 쓸 수 있습니다. Claude Code에서 이 이름으로 역할을 부릅니다.</div></div>`,
+    `<div style="padding-bottom:18px"><div class="lbl">어느 제품에서 쓸 역할인가요</div>
+      <div class="seg" id="newprod" style="margin-bottom:6px">${PRODUCTS.map(p => `<button data-p="${p}" ${p === 'codex' && !cx ? 'disabled' : ''} onclick="pickProduct('${p}')">${PL(p)}</button>`).join('')}</div>
+      <div class="hint" style="margin:0 0 14px">${cx ? '역할 파일의 형식과 놓이는 위치가 제품마다 달라서 먼저 정합니다.' : 'Codex 역할은 이 프로그램을 Python 3.11 이상으로 실행해야 다룰 수 있습니다.'}</div>
+      <input type="text" id="newname" placeholder="역할 이름 (예: tester)" spellcheck="false" onkeydown="if(event.key==='Enter')createRole('${where}')">
+      <div class="hint" id="newhint"></div></div>`,
     `<button class="btn" onclick="closeModal()">취소</button><button class="btn primary" onclick="createRole('${where}')">만들기</button>`, 460);
+  pickProduct(cx ? newProduct : 'claude');
   $('newname').focus();
 }
+function pickProduct(p) {
+  newProduct = p;
+  document.querySelectorAll('#newprod button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  $('newhint').className = 'hint';
+  $('newhint').textContent = `${NAME_RULE[p][1]}만 쓸 수 있습니다. ${PL(p)}에서 이 이름으로 역할을 부릅니다.`;
+}
 function createRole(where) {
-  const name = $('newname').value.trim();
-  const taken = where === 'lib' ? libOf(name) : S.F.roles.some(r => isProject(r) && r.name === name);
-  const err = !/^[a-z0-9][a-z0-9-]*$/.test(name) ? '이름에는 영문 소문자, 숫자, 하이픈(-)만 쓸 수 있습니다.' : taken ? '같은 이름의 역할이 이미 있습니다.' : '';
+  const name = $('newname').value.trim(), p = newProduct;
+  const taken = where === 'lib' ? libOf(name, p) : S.F.roles.some(r => isProject(r) && P(r) === p && (r.name === name || r.path === rolePath(name, p)));
+  const err = !NAME_RULE[p][0].test(name) ? `이름에는 ${NAME_RULE[p][1]}만 쓸 수 있습니다.` : taken ? `같은 이름의 ${PL(p)} 역할이 이미 있습니다.` : '';
   if (err) { $('newhint').textContent = err; $('newhint').className = 'hint warn'; return; }
   closeModal();
-  if (where === 'lib') { S.lib.push({ name, model: '', effort: '', description: '', body: '' }); S.libSel = S.lib.length - 1; saveLib(); render(); }
-  else { S.F.roles.push(newRole(name)); S.F.sel = S.F.roles.length - 1; renderSide(); renderEditor(); schedulePreview(); }
+  if (where === 'lib') { S.lib.push({ product: p, name, model: '', effort: '', description: '', body: '' }); S.libSel = S.lib.length - 1; saveLib(); render(); }
+  else { S.F.roles.push(newRole(name, {}, p)); S.F.sel = S.F.roles.length - 1; renderSide(); renderEditor(); schedulePreview(); }
 }
 
 /* ---------- 역할 설정: 프로그램에 저장하는 역할 ---------- */
 function renderLib() {
   $('view').innerHTML = `
-    <div class="head"><div><h1>역할 설정</h1><p>역할을 만들고 모델·노력·지침을 정합니다. 여기서 만든 역할은 이 프로그램에 저장되며, 폴더에 적용하기 전에는 어떤 폴더의 파일도 바뀌지 않습니다.</p></div>
+    <div class="head"><div><h1>역할 설정</h1><p>Claude Code와 Codex의 역할을 만들고 모델·노력·지침을 정합니다. 여기서 만든 역할은 이 프로그램에 저장되며, 폴더에 적용하기 전에는 어떤 폴더의 파일도 바뀌지 않습니다.</p></div>
       <div class="right"><button class="btn primary" onclick="askName('lib')">+ 역할 추가</button></div></div>
     ${S.lib.length ? `<div class="split"><div class="card list" id="side"></div><div class="card editor" id="editor"></div></div>`
       : `<div class="card empty"><b>아직 만든 역할이 없습니다</b><b style="display:inline;font-size:inherit">+ 역할 추가</b>로 새 역할을 만들거나,<br><a href="#folders">폴더</a>를 열어 그 폴더에 이미 있는 역할을 <b style="display:inline;font-size:inherit">역할 설정에 저장</b>해 가져오세요.</div>`}`;
   if (S.lib.length) { renderLibSide(); renderLibEditor(); }
 }
-const usedIn = name => S.folders.filter(f => f.roles.some(r => r.name === name));
+const usedIn = r => S.folders.filter(f => f.roles.some(x => x.name === r.name && P(x) === P(r)));
 function renderLibSide() {
   $('side').innerHTML = `<h3>저장된 역할<small>이 프로그램에 저장됨 · 고치면 바로 저장</small></h3>` + S.lib.map((r, i) =>
-    `<button class="role ${i === S.libSel ? 'on' : ''}" onclick="S.libSel=${i};renderLib()"><b>${esc(r.name)}</b><small>${esc(roleSummary(r))}</small></button>`).join('') + '<div style="height:8px"></div>';
+    `<button class="role ${i === S.libSel ? 'on' : ''}" onclick="S.libSel=${i};renderLib()"><b>${esc(r.name)}${ptag(r)}</b><small>${esc(roleSummary(r))}</small></button>`).join('') + '<div style="height:8px"></div>';
 }
 function renderLibEditor() {
-  const r = S.lib[S.libSel], used = usedIn(r.name);
+  const r = S.lib[S.libSel], used = usedIn(r);
   $('editor').innerHTML = `
-    <div class="title"><h2>${esc(r.name)}</h2><span class="badge accent">프로그램에 저장됨</span></div>
+    <div class="title"><h2>${esc(r.name)}</h2>${ptag(r)}<span class="badge accent">프로그램에 저장됨</span></div>
     <div class="hint">${used.length ? '이 이름의 역할이 적용된 폴더: ' + used.map(f => `<a href="#folders/${S.folders.indexOf(f)}">${esc(base(f.path))}</a>`).join(', ') : '아직 이 역할을 적용한 폴더가 없습니다.'}</div>
     ${fieldsHTML(r)}
     <div class="acts"><button class="btn primary" onclick="pickFolder('lib')">폴더에 적용</button><button class="btn" onclick="deleteLibRole()">삭제</button>
@@ -409,10 +461,12 @@ function deleteLibRole() {
 
 /* ---------- 폴더로 보내기 ---------- */
 let sending = [];  // 폴더에 넣으려는 역할들
+const blankOf = roles => roles.find(r => !((r.description || '').trim() && (r.body || '').trim()));
 function pickFolder(from, name, version) {
   sending = from === 'lib' ? [S.lib[S.libSel]] : S.sets[name].find(v => v.version === version).roles;
-  const blank = sending.find(r => !((r.description || '').trim() && (r.body || '').trim()));
+  const blank = blankOf(sending);
   if (blank) return toast(`'${blank.name}' 역할의 역할 설명과 지침을 먼저 입력하세요.`);
+  if (!S.products.codex.available && sending.some(r => P(r) === 'codex')) return toast('Codex 역할은 이 프로그램을 Python 3.11 이상으로 실행해야 적용할 수 있습니다.');
   const ok = S.folders.map((f, i) => [f, i]).filter(([f]) => f.exists);
   modal('적용할 폴더 선택', `${sending.map(r => esc(r.name)).join(', ')} 역할을 넣을 폴더를 고르세요. 바뀌는 내용을 확인한 뒤에 파일에 씁니다.`,
     (ok.length ? ok.map(([f, i]) => `<div class="pickrow"><div><b>${esc(base(f.path))}</b><div class="path">${esc(short(f.path))}</div></div><button class="btn small" onclick="sendTo(${i})">이 폴더에 적용</button></div>`).join('')
@@ -426,25 +480,26 @@ async function sendTo(i) {
   await importRoles(sending);
   go('#folders/' + i);
 }
-async function importRoles(roles) {  // 같은 이름의 역할은 내용을 바꾸고, 없으면 새로 넣는다. 그 밖의 역할은 건드리지 않는다
+async function importRoles(roles) {  // 같은 제품·같은 이름의 역할은 내용을 바꾸고, 없으면 새로 넣는다. 그 밖의 역할은 건드리지 않는다
   const F = S.F;
   roles.forEach(s => {
-    let r = F.roles.find(x => isProject(x) && x.name === s.name);
-    if (!r) F.roles.push(r = newRole(s.name));
+    let r = F.roles.find(x => isProject(x) && !x.error && P(x) === P(s) && x.name === s.name);
+    if (!r) F.roles.push(r = newRole(s.name, {}, P(s)));
     delete r.deleted; FIELDS.forEach(k => { if (k in s) r[k] = s[k] || ''; });  // 세트에 없는 항목(예전 세트의 effort)은 기존 값을 둔다
   });
   await refreshPending();
-  toast(F.pending.length ? `${roles.map(r => r.name).join(', ')} 역할을 넣었습니다. 변경 내용을 확인하고 적용하세요.` : '이 폴더에는 이미 같은 내용이 적용되어 있습니다.');
+  toast(F.pending.diff.length ? `${roles.map(r => r.name).join(', ')} 역할을 넣었습니다. 변경 내용을 확인하고 적용하세요.` : '이 폴더에는 이미 같은 내용이 적용되어 있습니다.');
 }
 
 /* ---------- 구성 세트 ---------- */
+const setProducts = v => (v.products || [...new Set(v.roles.map(P))]).map(p => PL(p)).join(' + ');  // 예전 세트에는 대상 제품이 적혀 있지 않다
 function renderSets() {
   const sets = Object.entries(S.sets);
   $('view').innerHTML = `
     <div class="head"><div><h1>구성 세트</h1><p>역할 설정에서 만든 역할을 한 팀으로 묶어 저장해 두고, 원하는 폴더에 한 번에 적용합니다.</p></div></div>
     <div class="card saveform"><label for="setname">새 세트 만들기</label>
-      ${S.lib.length ? `<div class="desc">세트에 넣을 역할을 고르세요.</div>
-      <div class="picks">${S.lib.map((r, i) => `<label class="pick"><input type="checkbox" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(roleSummary(r))}</small></span></label>`).join('')}</div>
+      ${S.lib.length ? `<div class="desc">세트에 넣을 역할을 고르세요. Claude Code 역할과 Codex 역할을 함께 담을 수 있습니다.</div>
+      <div class="picks">${S.lib.map((r, i) => `<label class="pick"><input type="checkbox" data-i="${i}"><span><b>${esc(r.name)}</b><small>${PS(P(r))} · ${esc(roleSummary(r))}</small></span></label>`).join('')}</div>
       <div class="row"><input type="text" id="setname" list="setnames" placeholder="세트 이름 (예: 조사·검토 팀)" onkeydown="if(event.key==='Enter')saveSet()">
         <datalist id="setnames">${sets.map(([n]) => `<option value="${esc(n)}">`).join('')}</datalist>
         <button class="btn primary" onclick="saveSet()">저장</button></div>
@@ -452,8 +507,9 @@ function renderSets() {
       : `<div class="hint">세트에 넣을 역할이 없습니다. 먼저 <a href="#roles">역할 설정</a>에서 역할을 만드세요.</div>`}</div>
     ${sets.length ? sets.map(([name, vs]) => `<div class="card set"><h3>${esc(name)}<span class="badge">버전 ${vs.length}개</span>
         <button class="btn small" style="margin-left:auto" data-name="${esc(name)}" onclick="deleteSet(this.dataset.name)">세트 삭제</button></h3>
-      ${[...vs].reverse().map(v => `<div class="ver"><span class="v">v${v.version}</span><span class="t">${esc(v.saved_at)}</span>
+      ${[...vs].reverse().map(v => `<div class="ver"><span class="v">v${v.version}</span><span class="t">${esc(v.saved_at)}<br>대상 ${esc(setProducts(v))}</span>
         <span class="chips">${v.roles.map(chip).join('')}</span>
+        <button class="btn small" data-name="${esc(name)}" onclick="copySet(this.dataset.name,${v.version})">복제</button>
         <button class="btn small" data-name="${esc(name)}" onclick="pickFolder('set',this.dataset.name,${v.version})">폴더에 적용</button></div>`).join('')}</div>`).join('')
       : `<div class="card empty"><b>저장된 구성 세트가 없습니다</b>위에서 역할을 고르고 이름을 붙여 저장해 보세요.</div>`}`;
 }
@@ -465,6 +521,14 @@ async function saveSet() {
   const res = await api('/api/sets', { name, roles });
   await loadState(); render();
   toast(`'${res.name}' 세트를 v${res.version} 버전으로 저장했습니다.`);
+}
+async function copySet(name, version) {  // 고른 버전의 역할 묶음을 다른 이름의 세트로 한 벌 더 만든다
+  const to = (prompt(`'${name}' v${version}을 복제해 만들 세트의 이름`, name + ' 복사본') || '').trim();
+  if (!to) return;
+  if (S.sets[to] && !confirm(`'${to}' 세트가 이미 있습니다. 그 세트의 새 버전으로 저장할까요?`)) return;
+  const res = await api('/api/sets', { name: to, roles: S.sets[name].find(v => v.version === version).roles });
+  await loadState(); render();
+  toast(`'${name}' v${version}을 '${res.name}' v${res.version}으로 복제했습니다.`);
 }
 async function deleteSet(name) {
   if (!confirm(`'${name}' 세트를 모든 버전과 함께 삭제할까요? 이미 폴더에 적용한 역할 파일은 그대로 남습니다.`)) return;
@@ -479,15 +543,20 @@ async function renderFolders() {
   if (!S.F || S.F.project !== f.path) await openFolder(f.path);
   $('view').innerHTML = `
     <div class="head"><div><h1><a href="#folders" class="crumb">폴더</a> / ${esc(base(f.path))}</h1><p class="path">${esc(short(f.path))}</p></div>
-      <div class="right"><button class="btn" onclick="S.recFolder=S.F.project;go('#records')">위임 기록 ${f.records}건</button><button class="btn primary" onclick="openImport()">저장한 역할·세트 가져오기</button></div></div>
+      <div class="right"><button class="btn" onclick="reread()">다시 읽기</button><button class="btn" onclick="openHistory()">적용 이력 ${S.F.history.length}건</button>
+        <button class="btn" onclick="S.recFolder=S.F.project;go('#records')">위임 기록 ${f.records}건</button><button class="btn primary" onclick="openImport()">저장한 역할·세트 가져오기</button></div></div>
     <div class="card steps" id="steps"></div>
     <div id="status"></div>
     <div class="split"><div class="card list" id="side"></div><div class="card editor" id="editor"></div></div>`;
   renderStatus(); renderSide(); renderEditor();
 }
+function hookBadges(f) {  // 역할이 있는 제품마다 기록 수집 여부를 보여 준다
+  const shown = PRODUCTS.filter(p => f.hook[p] || f.roles.some(r => P(r) === p));
+  return (shown.length ? shown : ['claude']).map(p => `<span class="badge ${f.hook[p] ? 'ok' : 'warn'}">${PS(p)} 기록 수집 ${f.hook[p] ? '켜짐' : '꺼짐'}</span>`).join('');
+}
 function renderFolderList() {
   $('view').innerHTML = `
-    <div class="head"><div><h1>폴더</h1><p>Claude Code를 실행하는 폴더마다 지금 어떤 역할이 적용되어 있는지 보고, 폴더를 열어 역할을 적용하거나 고칩니다.</p></div></div>
+    <div class="head"><div><h1>폴더</h1><p>Claude Code나 Codex를 실행하는 폴더마다 지금 어떤 역할이 적용되어 있는지 보고, 폴더를 열어 역할을 적용하거나 고칩니다.</p></div></div>
     <div class="card saveform"><label for="newfolder">폴더 추가</label>
       <div class="row"><input type="text" id="newfolder" spellcheck="false" style="font-family:var(--mono);font-size:12.5px" placeholder="폴더의 전체 경로 (예: ~/work/my-project)" onkeydown="if(event.key==='Enter')addFolder()">
         <button class="btn primary" onclick="addFolder()">추가</button></div>
@@ -495,10 +564,10 @@ function renderFolderList() {
     ${S.folders.length ? `<div class="fgrid">${S.folders.map((f, i) => `<div class="card fcard">
       <div><h3>${esc(base(f.path))}</h3><div class="path">${esc(short(f.path))}</div></div>
       ${f.exists ? `<div><div class="lbl">적용된 프로젝트 역할 ${f.roles.length}개</div><div class="chips">${f.roles.map(chip).join('') || '<span class="hint" style="margin:0">아직 없습니다.</span>'}</div></div>
-      <div class="chips"><span class="badge ${f.hook ? 'ok' : 'warn'}">위임 기록 수집 ${f.hook ? '켜짐' : '꺼짐'}</span><span class="badge">위임 기록 ${f.records}건</span></div>`
+      <div class="chips">${hookBadges(f)}<span class="badge">위임 기록 ${f.records}건</span></div>`
         : '<div><span class="badge bad">폴더를 찾을 수 없음</span></div>'}
       <div class="chips" style="margin-top:auto">${f.exists ? `<a class="btn small primary" style="text-decoration:none" href="#folders/${i}">열기</a>` : ''}${f.registered ? `<button class="btn small" onclick="removeFolder(${i})">목록에서 빼기</button>` : '<span class="badge">목록에서 뺀 폴더 · 위임 기록만 남아 있음</span>'}</div></div>`).join('')}</div>`
-      : `<div class="card empty"><b>등록한 폴더가 없습니다</b>위에 Claude Code를 실행하는 폴더의 경로를 넣고 추가하세요.</div>`}`;
+      : `<div class="card empty"><b>등록한 폴더가 없습니다</b>위에 Claude Code나 Codex를 실행하는 폴더의 경로를 넣고 추가하세요.</div>`}`;
 }
 async function addFolder() {
   const path = $('newfolder').value.trim();
@@ -511,45 +580,70 @@ async function removeFolder(i) {
   if (!confirm(`'${base(f.path)}' 폴더를 목록에서 뺄까요? 폴더 안의 역할 파일과 위임 기록은 지워지지 않습니다.`)) return;
   await api('/api/folders/remove', { path: f.path }); await loadState(); render();
 }
+const errorsOf = pd => pd.problems.filter(p => p.level === 'error');
 function renderStatus() {
-  const F = S.F, n = F.pending.length, recs = S.recs.filter(r => r.folder === F.project).length, on = n ? 2 : recs ? 4 : 3;
+  const F = S.F, pd = F.pending, n = pd.diff.length, recs = S.recs.filter(r => r.folder === F.project).length, on = n ? 2 : recs ? 4 : 3;
   const steps = [['역할 넣기·편집', '저장한 역할이나 세트를 가져오거나, 이 폴더의 역할을 직접 고칩니다.'],
                  ['변경 확인 후 적용', '무엇이 바뀌는지 본 뒤 폴더의 파일에 씁니다.'],
-                 ['Claude Code에서 역할 호출', '이 폴더에서 Claude Code를 새로 시작해 역할에 일을 맡깁니다.'],
+                 ['제품에서 역할 호출', '이 폴더에서 Claude Code나 Codex를 새로 시작해 역할에 일을 맡깁니다.'],
                  ['위임 기록 확인', '요청·수행·결과가 위임 기록에 쌓입니다.']];
   $('steps').innerHTML = steps.map(([t, d], i) => `<div class="step ${i + 1 === on ? 'on' : i + 1 < on ? 'done' : ''}"><i>${i + 1 < on ? '✓' : i + 1}</i><div><b>${t}</b><span>${d}</span></div></div>`).join('');
-  $('status').innerHTML = n
-    ? `<div class="status diff"><b>적용하지 않은 변경이 있습니다</b><span>파일 ${n}개가 바뀝니다. 적용하기 전까지 폴더의 파일은 그대로입니다.</span>
+  const errs = errorsOf(pd).length;
+  $('status').innerHTML = (pd.conflicts.length
+    ? `<div class="status bad"><b>화면을 연 뒤에 폴더의 파일이 바뀌었습니다</b><span>${pd.conflicts.map(p => esc(base(p))).join(', ')} 파일이 프로그램 밖에서 고쳐졌습니다. 덮어쓰지 않도록 적용을 막았습니다.</span>
+       <button class="btn primary small" onclick="reread()">다시 읽기</button></div>`
+    : n ? `<div class="status diff"><b>적용하지 않은 변경이 있습니다</b><span>파일 ${n}개가 바뀝니다. ${errs ? `먼저 고쳐야 할 문제가 ${errs}건 있습니다.` : '적용하기 전까지 폴더의 파일은 그대로입니다.'}</span>
        <button class="btn small" onclick="discard()">되돌리기</button><button class="btn primary small" onclick="openDiff()">변경 내용 확인</button></div>`
-    : F.roles.some(isProject) ? `<div class="status same"><b>폴더의 파일과 같습니다</b><span>화면에 보이는 역할이 지금 이 폴더에 적용된 그대로입니다.</span></div>` : '';
+    : F.roles.some(isProject) ? `<div class="status same"><b>폴더의 파일과 같습니다</b><span>화면에 보이는 역할이 지금 이 폴더에 적용된 그대로입니다.</span></div>` : '')
+    + (F.disk.some(r => isProject(r) && P(r) === 'codex') ? `<div class="notice" style="margin:0 0 14px">Codex는 <b>신뢰한 폴더</b>의 역할 파일과 Hook만 씁니다. 이 폴더에서 Codex를 열어 폴더를 신뢰하고, <code>/hooks</code>에서 위임 기록 수집 Hook을 검토해 허용해야 역할이 쓰이고 기록이 쌓입니다. 이 프로그램은 신뢰 설정을 대신 바꾸지 않습니다.</div>` : '');
 }
 function libNote(r) {  // 역할 설정에 저장한 같은 이름의 역할과 비교
-  const l = libOf(r.name);
+  const l = libOf(r.name, P(r));
   return !l ? '' : same(r, l) ? ' · 저장한 역할과 같음' : ' · 저장한 역할과 다름';
+}
+function roleBadges(r) {
+  return (r.error ? '<span class="badge bad">문법 오류</span>' : '')
+    + (r.deleted ? '<span class="badge bad">삭제 예정</span>' : isNew(r) ? '<span class="badge accent">새 역할</span>' : changed(r) ? '<span class="badge warn">수정됨</span>' : '')
+    + (dup(r) ? '<span class="badge bad">이름 중복</span>' : '') + (r.external ? '<span class="badge warn">외부 수정</span>' : '');
 }
 function renderSide() {
   const F = S.F;
-  const group = (title, dir, pick, extra) => {
-    const items = F.roles.map((r, i) => [r, i]).filter(([r]) => pick(r));
-    return `<h3>${title}<small class="path">${esc(short(dir))}</small></h3>` + (items.length ? items.map(([r, i]) =>
-      `<button class="role ${i === F.sel ? 'on' : ''} ${r.deleted ? 'gone' : ''}" onclick="S.F.sel=${i};renderSide();renderEditor()"><b>${esc(r.name)}${r.deleted ? '<span class="badge bad">삭제 예정</span>' : isNew(r) ? '<span class="badge accent">새 역할</span>' : changed(r) ? '<span class="badge warn">수정됨</span>' : ''}</b><small>${esc(roleSummary(r) + libNote(r))}</small></button>`).join('')
-      : `<div class="none">역할이 없습니다.</div>`) + extra;
+  const group = (p, title, dir, pick) => {
+    const items = F.roles.map((r, i) => [r, i]).filter(([r]) => P(r) === p && pick(r));
+    return `<h3>${PL(p)} · ${title}<small class="path">${esc(short(dir))}</small></h3>` + (items.length ? items.map(([r, i]) =>
+      `<button class="role ${i === F.sel ? 'on' : ''} ${r.deleted ? 'gone' : ''}" onclick="S.F.sel=${i};renderSide();renderEditor()"><b>${esc(r.name)}${roleBadges(r)}</b><small>${esc(roleSummary(r) + libNote(r))}</small></button>`).join('')
+      : `<div class="none">역할이 없습니다.</div>`);
   };
-  $('side').innerHTML = group('프로젝트 역할', F.project + '/.claude/agents', isProject, `<div class="add"><button class="btn small" onclick="askName('folder')">+ 이 폴더에 새 역할</button></div>`)
-    + group('개인 공통 역할', S.userDir, r => !isProject(r), '<div style="height:8px"></div>');
+  $('side').innerHTML = PRODUCTS.filter(p => S.products[p].available).map(p =>
+      group(p, '프로젝트 역할', agentsDir(p), isProject) + group(p, '개인 공통 역할' + (p === 'codex' ? ' (보기만)' : ''), S.products[p].user_dir, r => !isProject(r))).join('')
+    + `<div class="add"><button class="btn small" onclick="askName('folder')">+ 이 폴더에 새 역할</button></div>`;
+}
+function stages(r) {  // 저장됨 → 파일에 적용됨 → 제품에서 호출 확인
+  const l = libOf(r.name, P(r)), onDisk = !isNew(r), b = (cls, t) => `<span class="badge ${cls}">${t}</span>`;
+  return `<div class="chips" style="margin:10px 0 2px">`
+    + b(l ? 'ok' : '', l ? (same(r, l) ? '① 프로그램에 저장됨' : '① 저장한 역할과 다름') : '① 프로그램에 저장 안 됨')
+    + b(onDisk && !changed(r) && !r.deleted ? 'ok' : 'warn', !onDisk ? '② 파일 적용 전' : r.deleted ? '② 삭제 예정' : changed(r) ? '② 고친 내용 적용 전' : '② 파일에 적용됨')
+    + b(r.seen ? 'ok' : '', r.seen ? `③ ${PL(P(r))}에서 호출 확인 · ${esc(r.seen)}` : '③ 실행 미확인') + `</div>`;
 }
 function renderEditor() {
   const F = S.F, r = F.roles[F.sel];
   if (!r) return $('editor').innerHTML = `<div class="empty"><b>이 폴더에는 아직 역할이 없습니다</b>오른쪽 위의 <b style="display:inline;font-size:inherit">저장한 역할·세트 가져오기</b>로 역할을 넣거나,<br>왼쪽에서 이 폴더에만 쓰는 새 역할을 만드세요.</div>`;
-  const proj = isProject(r);
+  const proj = isProject(r), ro = readOnly(r), p = P(r);
+  const note = t => `<div class="notice">${t}</div>`;
   $('editor').innerHTML = `
-    <div class="title"><h2>${esc(r.name)}</h2><span class="badge ${proj ? 'accent' : ''}">${proj ? '프로젝트 역할' : '개인 공통 역할'}</span></div>
+    <div class="title"><h2>${esc(r.name)}</h2>${ptag(r)}<span class="badge ${proj ? 'accent' : ''}">${proj ? '프로젝트 역할' : '개인 공통 역할'}</span></div>
     <div class="path">${esc(short(r.path))}</div>
-    ${proj ? '' : '<div class="notice">개인 공통 역할은 모든 폴더가 함께 쓰는 파일입니다. 여기서 고쳐 적용하면 다른 폴더에서도 바뀐 내용으로 실행됩니다.</div>'}
-    ${r.deleted ? '<div class="notice">적용하면 이 폴더에서 이 역할의 파일이 지워집니다. <a href="#" onclick="event.preventDefault();toggleRemove()">빼기 취소</a></div>'
-      : isNew(r) ? '<div class="notice">아직 파일이 없는 새 역할입니다. 역할 설명과 지침을 채우고 적용하면 파일이 만들어집니다.</div>' : ''}
-    ${fieldsHTML(r)}
-    <div class="acts"><button class="btn" onclick="saveToLib()">역할 설정에 저장</button>${proj && !r.deleted ? '<button class="btn" onclick="toggleRemove()">이 폴더에서 빼기</button>' : ''}
+    ${stages(r)}
+    ${r.error ? note(`문법 오류가 있어 읽지 못한 파일입니다. 이 프로그램은 이 파일을 고치지 않습니다. 직접 고친 뒤 <b>다시 읽기</b>를 누르세요.<br><code>${esc(r.error)}</code>`)
+      : !proj && p === 'codex' ? note('Codex 개인 공통 역할은 보기만 합니다. 모든 폴더에 영향을 주는 파일이라 이 프로그램에서는 고치지 않습니다.')
+      : !proj ? note('개인 공통 역할은 모든 폴더가 함께 쓰는 파일입니다. 여기서 고쳐 적용하면 다른 폴더에서도 바뀐 내용으로 실행됩니다.') : ''}
+    ${dup(r) ? note(`이 폴더에 이름이 같은 ${PL(p)} 역할 파일이 둘 이상 있습니다. 어느 쪽이 쓰일지 알 수 없으니 하나만 남기세요.`) : ''}
+    ${shadow(r) ? note('개인 공통 역할에도 같은 이름의 역할이 있습니다.' + (p === 'claude' ? ' Claude Code는 이 폴더의 역할을 우선합니다.' : '')) : ''}
+    ${r.external ? note('마지막으로 적용한 뒤에 이 파일이 프로그램 밖에서 고쳐졌습니다. 화면에는 고쳐진 지금의 내용이 보입니다.') : ''}
+    ${r.deleted ? note('적용하면 이 폴더에서 이 역할의 파일이 지워집니다. <a href="#" onclick="event.preventDefault();toggleRemove()">빼기 취소</a>')
+      : isNew(r) ? note('아직 파일이 없는 새 역할입니다. 역할 설명과 지침을 채우고 적용하면 파일이 만들어집니다.') : ''}
+    ${fieldsHTML(r, ro)}
+    <div class="acts">${r.error ? '' : '<button class="btn" onclick="saveToLib()">역할 설정에 저장</button>'}${proj && !r.deleted && !r.error ? '<button class="btn" onclick="toggleRemove()">이 폴더에서 빼기</button>' : ''}
       <span class="hint" style="margin:0">역할 설정에 저장하면 다른 폴더와 구성 세트에서도 쓸 수 있습니다.</span></div>`;
 }
 function toggleRemove() {
@@ -558,50 +652,95 @@ function toggleRemove() {
   renderSide(); renderEditor(); schedulePreview();
 }
 async function saveToLib() {
-  const r = S.F.roles[S.F.sel], l = libOf(r.name), copy = { name: r.name };
+  const r = S.F.roles[S.F.sel], l = libOf(r.name, P(r)), copy = { product: P(r), name: r.name };
   if (l && !same(r, l) && !confirm(`역할 설정에 이미 '${r.name}' 역할이 있습니다. 이 폴더의 내용으로 바꿀까요?`)) return;
   FIELDS.forEach(k => copy[k] = r[k] || '');
   if (l) Object.assign(l, copy); else S.lib.push(copy);
-  await saveLib(true); renderChrome(); renderSide();
+  await saveLib(true); renderChrome(); renderSide(); renderEditor();
   toast(`'${r.name}' 역할을 역할 설정에 저장했습니다.`);
 }
 function openImport() {
   const sets = Object.entries(S.sets);
-  modal('저장한 역할·세트 가져오기', '같은 이름의 역할은 가져온 내용으로 바뀌고, 없는 역할은 새로 들어갑니다. 그 밖의 역할은 그대로 둡니다.',
+  modal('저장한 역할·세트 가져오기', '같은 제품·같은 이름의 역할은 가져온 내용으로 바뀌고, 없는 역할은 새로 들어갑니다. 그 밖의 역할은 그대로 둡니다.',
     `<div class="lbl" style="margin-top:4px">구성 세트</div>` + (sets.length ? sets.map(([name, vs]) => `<div class="pickrow"><div style="flex:1;min-width:0"><b>${esc(name)}</b><div class="chips" style="margin-top:4px">${vs[vs.length - 1].roles.map(chip).join('')}</div></div>
         <select style="width:auto" id="ver-${esc(name)}">${[...vs].reverse().map(v => `<option value="${v.version}">v${v.version}</option>`).join('')}</select>
         <button class="btn small" data-name="${esc(name)}" onclick="importNow(S.sets[this.dataset.name].find(v=>v.version==document.getElementById('ver-'+this.dataset.name).value).roles)">가져오기</button></div>`).join('') : '<div class="hint" style="padding-bottom:10px">저장한 세트가 없습니다.</div>')
-    + `<div class="lbl" style="margin-top:16px">역할</div>` + (S.lib.length ? S.lib.map((r, i) => `<div class="pickrow"><div style="flex:1"><b>${esc(r.name)}</b><div class="hint" style="margin:0">${esc(roleSummary(r))}</div></div>
+    + `<div class="lbl" style="margin-top:16px">역할</div>` + (S.lib.length ? S.lib.map((r, i) => `<div class="pickrow"><div style="flex:1"><b>${esc(r.name)}</b>${ptag(r)}<div class="hint" style="margin:0">${esc(roleSummary(r))}</div></div>
         <button class="btn small" onclick="importNow([S.lib[${i}]])">가져오기</button></div>`).join('') : '<div class="hint">저장한 역할이 없습니다.</div>') + '<div style="height:16px"></div>',
     `<button class="btn" onclick="closeModal()">닫기</button>`, 640);
 }
 async function importNow(roles) {
-  const blank = roles.find(r => !((r.description || '').trim() && (r.body || '').trim()));
+  const blank = blankOf(roles);
   if (blank) return toast(`'${blank.name}' 역할의 역할 설명과 지침이 비어 있습니다. 역할 설정에서 먼저 채우세요.`);
+  if (!S.products.codex.available && roles.some(r => P(r) === 'codex')) return toast('Codex 역할은 이 프로그램을 Python 3.11 이상으로 실행해야 적용할 수 있습니다.');
   closeModal(); await importRoles(roles); render();
 }
 async function discard() {
   S.F.roles = clone(S.F.disk); S.F.sel = 0;
   await refreshPending(); render(); toast('폴더의 파일 내용으로 되돌렸습니다.');
 }
+async function reread() {  // 폴더의 파일을 다시 읽는다. 밖에서 바뀌지 않은 파일에 대해 화면에서 고친 내용은 그대로 둔다
+  const F = S.F, out = new Set(F.pending.conflicts);
+  const mine = F.roles.filter(r => !out.has(r.path) && (isNew(r) || r.deleted || changed(r)));
+  closeModal(); await openFolder(F.project); await loadState();
+  mine.forEach(m => {
+    const i = S.F.roles.findIndex(r => r.path === m.path);
+    if (i < 0) { if (!m.deleted) S.F.roles.push(m); return; }
+    FIELDS.forEach(k => S.F.roles[i][k] = m[k]);
+    if (m.deleted) S.F.roles[i].deleted = true;
+  });
+  await refreshPending(); render();
+  toast(out.size ? '폴더의 파일을 다시 읽었습니다. 밖에서 바뀐 파일은 바뀐 내용으로 보여 줍니다.' : '폴더의 파일을 다시 읽었습니다.');
+}
 
 /* ---------- 변경 내용 확인 · 적용 ---------- */
+const diffLine = l => `<div class="${l.startsWith('@@') ? 'hunk' : l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}">${esc(l) || ' '}</div>`;
+const diffBody = d => d.split('\n').filter(l => l && !l.startsWith('---') && !l.startsWith('+++')).map(l => diffLine(short(l))).join('');
+const probHTML = p => `<div class="prob ${p.level}"><b>${p.level === 'error' ? '적용 불가' : '확인 필요'} · ${PS(p.product)} ${esc(p.name)}</b><span>${esc(p.message)}</span></div>`;
 async function openDiff() {
-  const F = S.F, blank = F.roles.findIndex(r => isNew(r) && !(r.description.trim() && r.body.trim()));
-  if (blank >= 0) { F.sel = blank; renderSide(); renderEditor(); return toast(`새 역할 '${F.roles[blank].name}'의 역할 설명과 지침을 먼저 입력하세요.`); }
+  const F = S.F;
   clearTimeout(previewTimer); await refreshPending();
-  if (!F.pending.length) { renderStatus(); return toast('적용할 변경이 없습니다.'); }
-  const line = l => `<div class="${l.startsWith('@@') ? 'hunk' : l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}">${esc(l) || ' '}</div>`;
-  modal('변경 내용 확인', `적용하면 아래 파일 ${F.pending.length}개가 바뀝니다. 초록색은 추가되는 줄, 빨간색은 지워지는 줄입니다.`, F.pending.map(f => {
-      const role = F.roles.find(r => r.path === f.path);
-      return `<div class="file"><div class="fh"><b>${role ? esc(role.name) + ' 역할' + (role.deleted ? ' (파일 삭제)' : isNew(role) ? ' (새 파일)' : '') + (isProject(role) ? '' : ' · 개인 공통 역할, 모든 폴더에 반영') : '위임 기록 수집 설정 추가 (처음 한 번만)'}</b><span class="path">${esc(short(f.path))}</span></div>
-        <pre>${f.diff.split('\n').filter(l => l && !l.startsWith('---') && !l.startsWith('+++')).map(l => line(short(l))).join('')}</pre></div>`; }).join(''),
-    `<button class="btn" onclick="closeModal()">취소</button><button class="btn primary" onclick="applyNow()">폴더에 적용</button>`);
+  const pd = F.pending, errs = errorsOf(pd);
+  renderStatus();
+  if (!pd.diff.length) return toast('적용할 변경이 없습니다.');
+  const blocked = errs.length || pd.conflicts.length;
+  modal('변경 내용 확인', `적용하면 아래 파일 ${pd.diff.length}개가 바뀝니다. 초록색은 추가되는 줄, 빨간색은 지워지는 줄입니다.`,
+    (pd.conflicts.length ? `<div class="prob error"><b>외부 수정 충돌</b><span>${pd.conflicts.map(p => esc(short(p))).join(', ')} 파일이 이 화면을 연 뒤에 프로그램 밖에서 바뀌었습니다. 덮어쓰지 않습니다. <b>다시 읽기</b>로 지금 내용을 불러온 뒤 다시 확인하세요.</span></div>` : '')
+    + [...errs, ...pd.problems.filter(p => p.level !== 'error')].map(probHTML).join('')
+    + pd.diff.map(f => {
+      const role = F.roles.find(r => r.path === f.path), cx = f.path.includes('/.codex/');
+      return `<div class="file"><div class="fh"><b>${role ? PS(P(role)) + ' · ' + esc(role.name) + ' 역할' + (role.deleted ? ' (파일 삭제)' : isNew(role) ? ' (새 파일)' : '') + (isProject(role) ? '' : ' · 개인 공통 역할, 모든 폴더에 반영') : (cx ? 'Codex' : 'Claude Code') + ' 위임 기록 수집 설정'}</b>
+        ${pd.conflicts.includes(f.path) ? '<span class="badge bad">외부 수정 충돌</span>' : ''}<span class="path">${esc(short(f.path))}</span></div>
+        <pre>${diffBody(f.diff)}</pre></div>`; }).join(''),
+    `<button class="btn" onclick="closeModal()">취소</button>${pd.conflicts.length ? '<button class="btn" onclick="reread()">다시 읽기</button>' : ''}<button class="btn primary" ${blocked ? 'disabled' : ''} onclick="applyNow()">폴더에 적용</button>`);
 }
 async function applyNow() {
-  const res = await api('/api/apply', { project: S.F.project, roles: S.F.roles });
+  const F = S.F, res = await api('/api/apply', { project: F.project, roles: F.roles, base: F.base });
+  if (res.error) { closeModal(); await reread(); return toast(`적용하지 못했습니다: ${res.error} ${res.rolled_back ? '이미 쓴 파일은 적용 전으로 되돌렸습니다.' : ''}`); }
+  if (!res.written.length && (res.conflicts.length || errorsOf(res).length)) { F.pending = { diff: F.pending.diff, problems: res.problems, conflicts: res.conflicts }; return openDiff(); }
+  closeModal(); await openFolder(F.project); await loadState(); render();
+  toast(`파일 ${res.written.length}개에 적용했습니다. 새로 시작하는 세션부터 반영됩니다.` + (res.written.some(p => p.includes('/.codex/')) ? ' Codex는 폴더와 Hook을 신뢰해야 씁니다.' : ''));
+}
+
+/* ---------- 적용 이력 · 되돌리기 ---------- */
+function openHistory() {
+  const F = S.F, h = F.history;
+  modal('적용 이력', '이 프로그램이 이 폴더에 쓴 기록입니다. 가장 최근 적용 하나를 적용 전 내용으로 되돌릴 수 있습니다.',
+    (h.length ? h.map(e => `<div class="file"><div class="fh"><b>${esc(e.time)}${e.restores ? ' · 되돌리기' : ''}${e.label && !e.restores ? ' · ' + esc(e.label) : ''}</b>
+        ${e.undone ? '<span class="badge">되돌림</span>' : e.restorable ? '<span class="badge accent">되돌릴 수 있음</span>' : ''}
+        <span class="path">${e.files.map(p => esc(base(p))).join(', ')}</span></div>
+      ${e.restorable ? (e.diff.length ? `<div class="hint" style="padding:10px 14px 0;margin:0">되돌리면 아래처럼 바뀝니다.</div>` + e.diff.map(f => `<pre>${diffBody(f.diff)}</pre>`).join('') : '')
+        + (e.skipped.length ? `<div class="prob warn" style="margin:10px 14px"><b>건드리지 않는 파일</b><span>${e.skipped.map(p => esc(base(p))).join(', ')} — 적용한 뒤에 밖에서 고쳐져서 되돌리지 않습니다.</span></div>` : '')
+        + `<div style="padding:10px 14px 14px"><button class="btn small primary" ${e.diff.length ? '' : 'disabled'} onclick="restoreNow('${esc(e.id)}')">이 적용 되돌리기</button></div>` : ''}</div>`).join('')
+      : '<div class="hint" style="padding-bottom:6px">아직 이 폴더에 적용한 기록이 없습니다.</div>')
+    + `<div class="hint" style="padding:4px 0 16px">되돌리기는 역할 파일 가운데 프로그램이 마지막으로 쓴 내용 그대로인 것만 적용 전 내용으로 돌립니다. 그 뒤에 밖에서 고친 파일과 위임 기록 수집 설정은 건드리지 않습니다.</div>`,
+    `<button class="btn" onclick="closeModal()">닫기</button>`);
+}
+async function restoreNow(id) {
+  if (S.F.pending.diff.length && !confirm('화면에서 고치고 아직 적용하지 않은 내용은 사라집니다. 되돌릴까요?')) return;
+  const res = await api('/api/restore', { project: S.F.project, id });
   closeModal(); await openFolder(S.F.project); await loadState(); render();
-  toast(`파일 ${res.written.length}개에 적용했습니다. 새로 시작하는 Claude Code 세션부터 반영됩니다.`);
+  toast(res.error || `파일 ${res.written.length}개를 적용 전 내용으로 되돌렸습니다.` + (res.skipped.length ? ` 밖에서 고쳐진 ${res.skipped.length}개는 그대로 두었습니다.` : ''));
 }
 
 /* ---------- 위임 기록 ---------- */
@@ -609,58 +748,68 @@ const shownRecs = () => S.recs.filter(r => !S.recFolder || r.folder === S.recFol
 function renderRecords() {
   const recs = shownRecs(), count = p => S.recs.filter(r => r.folder === p).length;
   $('view').innerHTML = `
-    <div class="head"><div><h1>위임 기록</h1><p>Claude Code가 역할에 일을 맡길 때마다 요청, 수행한 작업, 결과가 폴더별로 한 건씩 기록됩니다.</p></div>
+    <div class="head"><div><h1>위임 기록</h1><p>Claude Code나 Codex가 역할에 일을 맡길 때마다 요청, 수행한 작업, 결과가 폴더별로 한 건씩 기록됩니다.</p></div>
       <div class="right">${recs.length ? '<button class="btn" onclick="compareAll()">전체 원문 대조</button>' : ''}<button class="btn" onclick="reloadRecs()">새로 고침</button></div></div>
     <div class="tabs"><button class="${S.recFolder ? '' : 'on'}" onclick="S.recFolder='';renderRecords()">모든 폴더 <span>${S.recs.length}</span></button>
       ${S.folders.map((f, i) => `<button class="${S.recFolder === f.path ? 'on' : ''}" title="${esc(short(f.path))}" onclick="S.recFolder=S.folders[${i}].path;renderRecords()">${esc(base(f.path))} <span>${count(f.path)}</span></button>`).join('')}</div>
-    ${S.recFolder ? `<div class="where"><span class="path">${esc(short(S.recFolder))}</span> 에서 실행한 Claude Code의 위임 기록입니다.</div>` : ''}
+    ${S.recFolder ? `<div class="where"><span class="path">${esc(short(S.recFolder))}</span> 에서 실행한 세션의 위임 기록입니다.</div>` : ''}
     ${recs.length ? recs.map(recCard).join('') : `<div class="card empty"><b>${S.recFolder ? '이 폴더에는 아직 위임 기록이 없습니다' : '아직 위임 기록이 없습니다'}</b>
       1. <a href="#folders">폴더</a>를 열어 역할을 한 번 적용합니다. 기록 수집 설정이 함께 들어갑니다.<br>
       2. 그 폴더에서 Claude Code를 새로 시작하고 <code>researcher 역할에게 calc.py 구조를 조사시켜 줘</code>처럼 요청합니다.<br>
       3. 이 화면에서 새로 고침을 누릅니다.</div>`}`;
 }
+const STATE_BADGE = { '완료': 'ok', '진행 중': 'warn', '중단됨': 'bad', '원문 없음': '' };
 function recCard(r) {
-  const c = S.cmp[r.id], mark = (ok, t) => `<span class="badge ${ok ? 'ok' : 'bad'}">${t} ${ok ? '일치' : '불일치'}</span>`;
+  const c = S.cmp[r.id], cx = r.product === 'codex', mark = (ok, t) => `<span class="badge ${ok ? 'ok' : 'bad'}">${t} ${ok ? '일치' : '불일치'}</span>`;
   const acts = r.actions || [];
+  const compared = !c ? `<button class="btn small" onclick="compare('${esc(r.id)}')">세션 원문과 대조</button>`
+    : c.error ? '<span class="badge bad">세션 원문을 찾을 수 없음</span>'
+    : '세션 원문 대조 ' + (cx ? '<span class="badge">요청 대조 불가(암호화)</span>' + mark(c.match.role, '역할') + mark(c.match.parent, '부모 세션') : mark(c.match.request, '요청') + mark(c.match.role, '역할'))
+      + (cx && r.state !== '완료' ? '<span class="badge">결과 아직 없음</span>' : mark(c.match.result, '결과'));
   return `<div class="card rec">
-    <div class="rh"><b>${esc(r.role || '역할 미상')}</b><span class="badge accent">${esc(r.model ? modelLabel(r.model) : '모델 확인 불가')}</span>
-      <span class="badge">노력 ${esc(r.effort ? effortLabel(r.effort) : '확인 불가')}</span><span class="meta">${S.recFolder ? '' : esc(base(r.folder)) + ' · '}${esc(r.time)}</span></div>
-    <div class="flow"><div><h4>① 요청</h4><pre>${esc(short(r.request))}</pre></div>
+    <div class="rh"><b>${esc(r.role || '역할 미상')}</b>${ptag(r)}<span class="badge accent">${esc(r.model ? modelLabel(r.model, P(r)) : '모델 확인 불가')}</span>
+      <span class="badge">노력 ${esc(r.effort ? effortLabel(r.effort, P(r)) : '확인 불가')}</span>
+      ${cx ? `<span class="badge ${STATE_BADGE[r.state] || ''}">${esc(r.state || '')}</span>` + (r.applied_role && r.applied_role !== r.role ? `<span class="badge warn">실제 적용된 역할: ${esc(r.applied_role)}</span>` : '') : ''}
+      <span class="meta">${S.recFolder ? '' : esc(base(r.folder)) + ' · '}${esc(r.time)}</span></div>
+    <div class="flow"><div><h4>① 요청</h4><pre>${cx ? '요청 원문 없음(암호화)\nCodex는 역할에 넘긴 요청을 암호화해 저장하므로 이 프로그램이 읽을 수 없습니다.' : esc(short(r.request))}</pre></div>
       <div><h4>② 수행한 작업${acts.length ? ` (${acts.length}건)` : ''}</h4>${acts.length ? `<ol>${acts.map(a => `<li>${esc(short(a))}</li>`).join('')}</ol>` : '<pre>기록된 도구 사용이 없습니다.</pre>'}</div>
-      <div><h4>③ 결과</h4><pre>${esc(short(r.result))}</pre></div></div>
+      <div><h4>③ 결과</h4><pre>${esc(short(r.result || '')) || (cx ? (r.state === '진행 중' ? '아직 끝나지 않았습니다. 새로 고침을 눌러 다시 확인하세요.' : '결과가 남아 있지 않습니다.') : '')}</pre></div></div>
     <div class="rf"><span class="ids">세션 ${esc((r.session_id || '').slice(0, 8))} · 자식 ID ${esc(r.child_id || '확인 불가')}</span>
-      <span class="cmp">${c ? (c.error ? '<span class="badge bad">세션 원문을 찾을 수 없음</span>' : '세션 원문 대조 ' + mark(c.match.request, '요청') + mark(c.match.role, '역할') + mark(c.match.result, '결과'))
-        : `<button class="btn small" onclick="compare('${esc(r.id)}')">세션 원문과 대조</button>`}</span></div></div>`;
+      <span class="cmp">${compared}</span></div></div>`;
 }
+const recOf = id => S.recs.find(r => r.id === id) || {};
 async function fetchCmp(id) {
-  try { const c = await api('/api/raw?id=' + encodeURIComponent(id)); S.cmp[id] = c.raw.request === null ? { error: true } : c; }
-  catch { S.cmp[id] = { error: true }; }
+  try {  // 원문에서 같은 호출을 찾지 못하면 대조할 수 없다 (Codex는 요청이 없으므로 역할로 판단)
+    const c = await api('/api/raw?id=' + encodeURIComponent(id)), found = recOf(id).product === 'codex' ? c.raw.role : c.raw.request;
+    S.cmp[id] = found == null ? { error: true } : c;
+  } catch { S.cmp[id] = { error: true }; }
 }
 async function compare(id) { await fetchCmp(id); renderRecords(); }
 async function compareAll() {
   const recs = shownRecs();
   await Promise.all(recs.map(r => fetchCmp(r.id))); renderRecords();
-  const ok = recs.filter(r => { const c = S.cmp[r.id]; return !c.error && c.match.request && c.match.role && c.match.result; }).length;
+  const ok = recs.filter(r => { const c = S.cmp[r.id]; return !c.error && c.match.role && c.match.result && (r.product === 'codex' ? c.match.parent : c.match.request); }).length;
   toast(`기록 ${recs.length}건 중 ${ok}건이 세션 원문과 일치합니다.`);
 }
 async function reloadRecs() { await loadState(); render(); toast('위임 기록을 새로 불러왔습니다.'); }
 
 /* ---------- 사용 가이드 ---------- */
 function renderGuide() {
-  const m = S.models, p = (S.folders[0] || {}).path || '', cd = !p ? '적용한 폴더' : p.startsWith(S.home + '/') ? '~/"' + esc(p.slice(S.home.length + 1)) + '"' : '"' + esc(p) + '"';
+  const m = M('claude'), p = (S.folders[0] || {}).path || '', cd = !p ? '적용한 폴더' : p.startsWith(S.home + '/') ? '~/"' + esc(p.slice(S.home.length + 1)) + '"' : '"' + esc(p) + '"';
   $('view').innerHTML = `
     <div class="head"><div><h1>사용 가이드</h1><p>처음이라면 '빠른 시작' 다섯 단계만 따라 하면 됩니다.</p></div></div>
-    <div class="guide"><div class="toc">${[['g-what', '이 프로그램은'], ['g-start', '빠른 시작'], ['g-use', 'Claude Code에서 쓰는 법'], ['g-screens', '화면별 설명'], ['g-model', '모델과 노력'], ['g-run', '실행과 종료'], ['g-terms', '용어'], ['g-faq', '문제 해결']]
+    <div class="guide"><div class="toc">${[['g-what', '이 프로그램은'], ['g-start', '빠른 시작'], ['g-use', 'Claude Code에서 쓰는 법'], ['g-codex', 'Codex에서 쓰는 법'], ['g-screens', '화면별 설명'], ['g-model', '모델과 노력'], ['g-run', '실행과 종료'], ['g-terms', '용어'], ['g-faq', '문제 해결']]
       .map(([id, t]) => `<a href="#guide/${id}" onclick="event.preventDefault();document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</div>
     <div class="doc">
     <section class="card" id="g-what"><h2>이 프로그램은</h2>
-      <p>Claude Code에는 일을 나눠 맡길 수 있는 <b>역할</b>(서브에이전트)을 둘 수 있습니다. 이 프로그램에서는 역할을 화면에서 만들어 프로그램에 저장해 두고, 여러 역할을 <b>구성 세트</b>(한 팀)로 묶은 다음, 원하는 <b>폴더</b>에 적용합니다. 적용하면 그 폴더의 <code>.claude/agents</code>에 역할 파일이 만들어집니다.</p>
-      <p>폴더를 열면 지금 그 폴더에 적용되어 있는 역할이 그대로 보이고, 그 자리에서 다시 고칠 수 있습니다. 적용한 뒤 Claude Code가 역할에 일을 맡기면 무엇을 요청했고, 역할이 무엇을 했고, 어떤 결과를 돌려줬는지가 폴더별 <b>위임 기록</b>으로 남습니다.</p></section>
+      <p>Claude Code와 Codex에는 일을 나눠 맡길 수 있는 <b>역할</b>(서브에이전트)을 둘 수 있습니다. 이 프로그램에서는 역할을 화면에서 만들어 프로그램에 저장해 두고, 여러 역할을 <b>구성 세트</b>(한 팀)로 묶은 다음, 원하는 <b>폴더</b>에 적용합니다. 적용하면 Claude Code 역할은 그 폴더의 <code>.claude/agents</code>에, Codex 역할은 <code>.codex/agents</code>에 파일로 만들어집니다.</p>
+      <p>폴더를 열면 지금 그 폴더에 적용되어 있는 역할이 그대로 보이고, 그 자리에서 다시 고칠 수 있습니다. 적용한 뒤 제품이 역할에 일을 맡기면 역할이 무엇을 했고 어떤 결과를 돌려줬는지가 폴더별 <b>위임 기록</b>으로 남습니다.</p>
+      <p>이 프로그램은 두 제품의 설정을 한 화면에서 관리할 뿐입니다. Claude Code가 Codex를 부르거나 그 반대로 부르게 만들지는 않으며, 각 제품은 자기 역할만 씁니다.</p></section>
     <section class="card" id="g-start"><h2>빠른 시작</h2><ol>
-      <li><b>역할 만들기</b><br><a href="#roles">역할 설정</a>에서 <b>+ 역할 추가</b>로 역할을 만들고 모델, 노력, 역할 설명, 지침을 정합니다. 고치는 즉시 프로그램에 저장되며, 이 단계에서는 어떤 폴더의 파일도 바뀌지 않습니다.</li>
+      <li><b>역할 만들기</b><br><a href="#roles">역할 설정</a>에서 <b>+ 역할 추가</b>를 눌러 어느 제품의 역할인지 고르고 이름을 붙인 뒤 모델, 노력, 역할 설명, 지침을 정합니다. 고치는 즉시 프로그램에 저장되며, 이 단계에서는 어떤 폴더의 파일도 바뀌지 않습니다.</li>
       <li><b>세트로 묶기</b><br><a href="#sets">구성 세트</a>에서 함께 쓸 역할을 고르고 이름을 붙여 저장합니다. 역할 하나만 쓸 거라면 이 단계는 건너뛰어도 됩니다.</li>
       <li><b>폴더에 넣기</b><br>세트나 역할의 <b>폴더에 적용</b>을 누르고 폴더를 고릅니다. 목록에 없는 폴더는 <a href="#folders">폴더</a> 화면에서 경로를 넣어 먼저 추가합니다. 처음에는 함께 들어 있는 예제 프로젝트가 등록되어 있습니다.</li>
-      <li><b>변경 확인 후 적용</b><br>폴더 화면의 노란 알림줄에서 <b>변경 내용 확인</b>을 눌러 파일별로 추가·삭제되는 줄을 본 뒤 <b>폴더에 적용</b>을 누릅니다. 처음 적용할 때는 위임 기록을 모으는 설정(<code>.claude/settings.json</code>의 Hook)이 한 번 함께 추가됩니다.</li>
+      <li><b>변경 확인 후 적용</b><br>폴더 화면의 노란 알림줄에서 <b>변경 내용 확인</b>을 눌러 파일별로 추가·삭제되는 줄을 본 뒤 <b>폴더에 적용</b>을 누릅니다. 처음 적용할 때는 위임 기록을 모으는 설정(Claude Code는 <code>.claude/settings.json</code>, Codex는 <code>.codex/hooks.json</code>의 Hook)이 한 번 함께 추가됩니다. 이미 있던 다른 설정은 그대로 둡니다.</li>
       <li><b>역할 호출하고 기록 보기</b><br>적용한 폴더에서 Claude Code를 새로 시작하고 역할에 일을 맡깁니다. 그다음 <a href="#records">위임 기록</a>에서 <b>새로 고침</b>을 누르고 폴더를 고르면 기록이 보입니다.
         <pre>cd ${cd}\nclaude\n\n> researcher 역할에게 calc.py 구조를 조사시켜 줘</pre></li></ol></section>
     <section class="card" id="g-use"><h2>Claude Code에서 쓰는 법</h2>
@@ -670,39 +819,52 @@ function renderGuide() {
       <tr><td>이름으로 부르기</td><td>확실하게 쓰고 싶으면 역할 이름을 요청에 넣습니다. 예: <code>reviewer 역할로 calc.py를 검토해 줘</code></td></tr>
       <tr><td>여러 역할 이어 쓰기</td><td>순서를 말로 정해 주면 됩니다. 예: <code>researcher로 구조를 조사한 다음 reviewer로 검토해 줘</code></td></tr></table>
       <p style="margin-top:12px">구성 세트는 이 프로그램이 역할 묶음을 저장해 두는 단위입니다. Claude Code 쪽에는 세트라는 개념이 없고, 폴더에 들어 있는 역할 파일만 봅니다.</p></section>
+    <section class="card" id="g-codex"><h2>Codex에서 쓰는 법</h2>
+      <p>Codex 역할은 이 프로그램을 Python 3.11 이상으로 실행했을 때 다룰 수 있습니다. 역할 파일은 <code>.codex/agents/이름.toml</code>로 만들어지고, 이 프로그램이 다루는 네 항목(모델, 노력, 역할 설명, 지침) 말고 파일에 있던 다른 설정과 주석은 그대로 둡니다.</p>
+      <table>
+      <tr><td>폴더 신뢰</td><td>Codex는 신뢰한 폴더의 역할 파일과 Hook만 씁니다. 적용한 폴더에서 Codex를 열고 폴더를 신뢰하겠다고 답하세요. 신뢰하지 않은 폴더에서는 역할 파일이 조용히 무시됩니다.</td></tr>
+      <tr><td>Hook 허용</td><td>위임 기록을 모으려면 Codex 안에서 <code>/hooks</code>를 열어 이 프로그램이 넣은 Hook을 검토하고 허용해야 합니다. 이 프로그램은 사용자의 Codex 설정을 대신 바꾸지 않습니다.</td></tr>
+      <tr><td>역할 부르기</td><td>역할 이름을 넣어 서브에이전트로 맡기라고 요청합니다. 예: <code>researcher 역할의 서브에이전트로 calc.py 구조를 조사해 줘</code></td></tr>
+      <tr><td>기록에 남는 것</td><td>역할 이름, 모델과 노력, 수행한 작업, 결과, 부모 세션과 자식 ID가 남습니다. 역할에 넘긴 <b>요청 원문은 남지 않습니다.</b> Codex가 요청을 암호화해 저장하기 때문입니다.</td></tr>
+      <tr><td>개인 공통 역할</td><td><code>~/.codex/agents</code>의 역할은 보여 주기만 하고 고치지 않습니다.</td></tr></table></section>
     <section class="card" id="g-screens"><h2>화면별 설명</h2><table>
       <tr><td>역할 설정</td><td>역할을 만들고 고치는 곳입니다. 내용은 폴더가 아니라 이 프로그램에 저장되고, 프로그램을 껐다 켜도 남아 있습니다. 여기서 고쳐도 이미 폴더에 적용한 파일은 바뀌지 않습니다. 바뀐 내용을 폴더에 반영하려면 다시 <b>폴더에 적용</b>을 누릅니다.</td></tr>
       <tr><td>구성 세트</td><td>저장한 역할 중 고른 것들을 한 팀으로 묶습니다. 세트에는 저장하는 순간의 역할 내용이 담기며, 같은 이름으로 저장하면 v1, v2처럼 버전이 쌓입니다. 나중에 역할을 고쳐도 이미 저장한 버전은 바뀌지 않습니다.</td></tr>
-      <tr><td>폴더</td><td>등록한 폴더마다 지금 적용된 역할, 위임 기록 수집 여부, 기록 건수를 한눈에 보여 줍니다. 폴더를 열면 그 폴더의 <b>프로젝트 역할</b>과 이 컴퓨터의 <b>개인 공통 역할</b>이 파일 경로와 함께 나오고, 바로 고칠 수 있습니다. 목록의 "저장한 역할과 같음/다름"은 역할 설정에 있는 같은 이름의 역할과 내용이 같은지를 뜻합니다. 알림줄이 초록색이면 화면과 폴더의 파일이 같고, 노란색이면 아직 적용하지 않은 변경이 있습니다. <b>이 폴더에서 빼기</b>는 적용할 때 그 역할 파일을 지웁니다. 같은 내용을 다시 적용해도 파일은 다시 쓰이지 않습니다.</td></tr>
-      <tr><td>위임 기록</td><td>폴더를 골라 그 폴더에서 일어난 위임을 봅니다. 위임 한 건마다 ① 요청 ② 수행한 작업 ③ 결과와, 실제로 실행된 모델과 노력, 세션과 자식 ID가 표시됩니다. <b>세션 원문과 대조</b>는 Claude Code가 남긴 세션 원문에서 같은 호출을 찾아 요청·역할·결과가 기록과 같은지 확인합니다.</td></tr></table></section>
+      <tr><td>폴더</td><td>등록한 폴더마다 지금 적용된 역할, 위임 기록 수집 여부, 기록 건수를 한눈에 보여 줍니다. 폴더를 열면 그 폴더의 <b>프로젝트 역할</b>과 이 컴퓨터의 <b>개인 공통 역할</b>이 파일 경로와 함께 나오고, 바로 고칠 수 있습니다. 목록의 "저장한 역할과 같음/다름"은 역할 설정에 있는 같은 이름의 역할과 내용이 같은지를 뜻합니다. 알림줄이 초록색이면 화면과 폴더의 파일이 같고, 노란색이면 아직 적용하지 않은 변경이 있습니다. <b>이 폴더에서 빼기</b>는 적용할 때 그 역할 파일을 지웁니다. 같은 내용을 다시 적용해도 파일은 다시 쓰이지 않습니다.<br><br>역할마다 <b>① 프로그램에 저장됨 → ② 파일에 적용됨 → ③ 제품에서 호출 확인</b> 세 단계가 표시됩니다. ③은 그 역할이 실제로 호출된 위임 기록이 있을 때만 켜지고, 없으면 "실행 미확인"입니다. 이름이 같은 역할 파일이 둘이면 <b>이름 중복</b>, 마지막 적용 뒤에 밖에서 고쳐진 파일이면 <b>외부 수정</b>이 붙습니다.<br><br>화면을 연 뒤에 다른 프로그램이 파일을 고쳤다면 적용할 때 <b>외부 수정 충돌</b>로 알리고 아무 파일도 쓰지 않습니다. <b>다시 읽기</b>를 누르면 지금 내용을 불러옵니다. <b>적용 이력</b>에서는 가장 최근 적용을 적용 전 내용으로 되돌릴 수 있고, 그 뒤에 밖에서 고쳐진 파일은 되돌리지 않고 남겨 둡니다.</td></tr>
+      <tr><td>위임 기록</td><td>폴더를 골라 그 폴더에서 일어난 위임을 봅니다. 위임 한 건마다 ① 요청 ② 수행한 작업 ③ 결과와, 실제로 실행된 모델과 노력, 세션과 자식 ID가 표시됩니다. <b>세션 원문과 대조</b>는 제품이 남긴 세션 원문에서 같은 호출을 찾아 요청·역할·결과가 기록과 같은지 확인합니다. Codex 기록은 요청 대신 역할·부모 세션·결과를 대조합니다.</td></tr></table></section>
     <section class="card" id="g-model"><h2>모델과 노력</h2>
-      <p>모델 목록과 이름은 Claude Code가 계정에 맞춰 받아 두는 목록을 그대로 읽어 옵니다. Claude Code가 목록을 갱신하면 이 화면도 따라 바뀌며, 현재 기준은 왼쪽 아래에 표시됩니다.</p>
+      <p>Claude Code의 모델 목록과 이름은 Claude Code가 계정에 맞춰 받아 두는 목록을 그대로 읽어 옵니다. Codex의 모델 목록은 설치된 Codex에 물어서(<code>codex debug models</code>) 가져옵니다. 제품이 목록을 갱신하면 이 화면도 따라 바뀌며, 현재 기준은 왼쪽 아래에 표시됩니다. 아래 표는 Claude Code 기준입니다.</p>
       <table>
       <tr><td>${NO_MODEL}</td><td>역할에 모델을 따로 정하지 않습니다. 메인 대화에서 쓰는 모델로 실행됩니다.</td></tr>
       <tr><td>최신 모델</td><td>${esc(m.aliases.map(a => modelLabel(a.id)).join(', '))}. 각 계열의 현재 버전입니다. 새 버전이 나오면 이름과 실행 모델이 함께 새 버전으로 바뀝니다.</td></tr>
       <tr><td>더 많은 모델</td><td>이전 버전들입니다. 고르면 그 버전으로 고정되어 새 버전이 나와도 바뀌지 않습니다.</td></tr></table>
-      <p style="margin-top:14px"><b>노력</b>은 역할이 답하기 전에 얼마나 깊이 생각할지를 정합니다. 낮은 쪽부터 <b>${esc(m.all_efforts.map(effortLabel).join(' → '))}</b> 순서입니다. 높을수록 어려운 일을 잘하지만 느리고 비용이 큽니다. <b>${NO_EFFORT}</b>을 고르면 메인 대화의 노력 설정을 따릅니다. 모델이 지원하지 않는 수준은 흐리게 표시되어 고를 수 없습니다.</p></section>
+      <p style="margin-top:14px"><b>노력</b>은 역할이 답하기 전에 얼마나 깊이 생각할지를 정합니다. 낮은 쪽부터 <b>${esc(m.all_efforts.map(e => effortLabel(e)).join(' → '))}</b> 순서입니다. 높을수록 어려운 일을 잘하지만 느리고 비용이 큽니다. <b>${NO_EFFORT}</b>을 고르면 메인 대화의 노력 설정을 따릅니다. 모델이 지원하지 않는 수준은 흐리게 표시되어 고를 수 없습니다. Codex 역할의 노력 단계는 Codex 모델 목록에 나오는 단계를 그대로 씁니다.</p></section>
     <section class="card" id="g-run"><h2>실행과 종료</h2>
       <p><code>실행.command</code>를 더블클릭하거나 터미널에서 <code>python3 app.py</code>를 실행하면 프로그램 하나가 이 컴퓨터 안에서만 접속되는 주소(<code>127.0.0.1</code>)로 화면과 기능을 함께 제공하고, 브라우저를 자동으로 엽니다. 따로 설치하거나 켜 둘 서버는 없습니다.</p>
-      <p>브라우저 탭을 닫아도 프로그램은 계속 실행됩니다. 끝내려면 왼쪽 아래의 <b>프로그램 종료</b>를 누르거나, 실행한 터미널 창에서 <code>Ctrl+C</code>를 누르거나 그 창을 닫으세요. 종료해도 저장한 역할, 구성 세트, 폴더 목록, 위임 기록은 그대로 남고, Claude Code의 위임 기록 수집도 프로그램이 꺼진 상태에서 계속됩니다.</p></section>
+      <p>브라우저 탭을 닫아도 프로그램은 계속 실행됩니다. 끝내려면 왼쪽 아래의 <b>프로그램 종료</b>를 누르거나, 실행한 터미널 창에서 <code>Ctrl+C</code>를 누르거나 그 창을 닫으세요. 종료해도 저장한 역할, 구성 세트, 폴더 목록, 위임 기록은 그대로 남고, 위임 기록 수집도 프로그램이 꺼진 상태에서 계속됩니다.</p></section>
     <section class="card" id="g-terms"><h2>용어</h2><table>
-      <tr><td>역할</td><td>Claude Code의 서브에이전트. 정해진 지침과 모델로 맡은 일만 하고 결과를 돌려줍니다.</td></tr>
-      <tr><td>저장한 역할</td><td>역할 설정에서 만들어 이 프로그램에 저장해 둔 역할. 폴더에 적용하기 전에는 Claude Code에 영향을 주지 않습니다.</td></tr>
-      <tr><td>프로젝트 역할</td><td>폴더의 <code>.claude/agents</code>에 파일로 들어 있는 역할. 그 폴더에서만 쓰입니다.</td></tr>
-      <tr><td>개인 공통 역할</td><td><code>~/.claude/agents</code>에 있는 역할. 이 컴퓨터의 모든 폴더에서 쓰이므로, 고치면 모든 폴더에 반영됩니다.</td></tr>
-      <tr><td>역할 설명</td><td>Claude Code가 어떤 일을 이 역할에 맡길지 판단할 때 읽는 한 줄 설명.</td></tr>
+      <tr><td>역할</td><td>Claude Code와 Codex의 서브에이전트. 정해진 지침과 모델로 맡은 일만 하고 결과를 돌려줍니다.</td></tr>
+      <tr><td>저장한 역할</td><td>역할 설정에서 만들어 이 프로그램에 저장해 둔 역할. 폴더에 적용하기 전에는 제품에 영향을 주지 않습니다.</td></tr>
+      <tr><td>프로젝트 역할</td><td>폴더의 <code>.claude/agents</code>나 <code>.codex/agents</code>에 파일로 들어 있는 역할. 그 폴더에서만 쓰입니다.</td></tr>
+      <tr><td>개인 공통 역할</td><td><code>~/.claude/agents</code>, <code>~/.codex/agents</code>에 있는 역할. 이 컴퓨터의 모든 폴더에서 쓰입니다. Claude Code 것은 고칠 수 있고(모든 폴더에 반영), Codex 것은 보기만 합니다.</td></tr>
+      <tr><td>역할 설명</td><td>제품이 어떤 일을 이 역할에 맡길지 판단할 때 읽는 한 줄 설명.</td></tr>
       <tr><td>지침</td><td>역할이 일을 시작할 때 받는 지시문.</td></tr>
       <tr><td>노력</td><td>답하기 전에 얼마나 깊이 생각할지 정하는 설정. Claude Code 앱의 '노력' 메뉴와 같습니다.</td></tr>
       <tr><td>구성 세트</td><td>저장한 역할 여러 개를 한 팀으로 묶어 이름과 버전으로 보관한 것.</td></tr>
       <tr><td>적용</td><td>화면의 내용을 폴더의 파일에 쓰는 것. 항상 변경 내용을 확인한 뒤에 이루어집니다.</td></tr>
       <tr><td>위임</td><td>메인 대화가 역할에 일을 맡기는 것. 맡아서 실행된 쪽을 자식이라 하고 자식 ID로 구분합니다.</td></tr>
-      <tr><td>세션 원문</td><td>Claude Code가 대화 내용을 그대로 저장해 두는 파일. 위임 기록이 맞는지 대조하는 기준입니다.</td></tr></table></section>
+      <tr><td>세션 원문</td><td>제품이 대화 내용을 그대로 저장해 두는 파일. 위임 기록이 맞는지 대조하는 기준입니다.</td></tr>
+      <tr><td>적용 이력</td><td>이 프로그램이 폴더에 쓴 기록. 되돌리기의 근거가 됩니다.</td></tr></table></section>
     <section class="card" id="g-faq"><h2>문제 해결</h2><table>
       <tr><td>위임 기록이 안 생겨요</td><td>폴더 목록에서 그 폴더의 <b>위임 기록 수집</b>이 켜짐인지 확인하세요. 수집 설정은 폴더에 처음 적용할 때 들어가며, 그 뒤에 <b>새로 시작한</b> Claude Code 세션부터 기록됩니다.</td></tr>
       <tr><td>역할에 일을 안 맡겨요</td><td>요청에 역할 이름을 직접 넣어 보세요. 자동으로 맡기게 하려면 역할 설명에 언제 쓰는 역할인지 구체적으로 적으세요.</td></tr>
       <tr><td>역할을 고쳤는데 폴더에 반영이 안 돼요</td><td>역할 설정에서 고친 내용은 프로그램에만 저장됩니다. 그 역할의 <b>폴더에 적용</b>을 다시 눌러 변경 내용을 확인하고 적용하세요.</td></tr>
       <tr><td>바꾼 모델로 실행되지 않아요</td><td>적용 전에 시작한 세션은 예전 설정을 씁니다. Claude Code를 새로 시작하세요. 실제 실행 모델은 위임 기록의 모델 표시로 확인할 수 있습니다.</td></tr>
-      <tr><td>모델 목록을 찾지 못한다고 나와요</td><td>이 컴퓨터에서 Claude Code를 한 번 실행해 로그인하면 목록이 생깁니다.</td></tr>
+      <tr><td>모델 목록을 찾지 못한다고 나와요</td><td>이 컴퓨터에서 Claude Code를 한 번 실행해 로그인하면 목록이 생깁니다. Codex 목록은 <code>codex</code> 명령이 설치되어 있어야 읽을 수 있고, 없으면 모델 이름을 직접 적습니다.</td></tr>
+      <tr><td>Codex가 역할을 안 써요</td><td>그 폴더를 Codex에서 신뢰했는지 확인하세요. 신뢰하지 않은 폴더의 역할 파일은 알림 없이 무시됩니다.</td></tr>
+      <tr><td>Codex 위임 기록이 안 생겨요</td><td>Codex의 <code>/hooks</code>에서 이 프로그램이 넣은 Hook이 허용되어 있는지 확인하세요. 프로그램 폴더를 옮기면 Hook 명령의 경로가 달라지므로, 폴더에 한 번 다시 적용한 뒤 Hook을 다시 허용해야 합니다.</td></tr>
+      <tr><td>프로그램 폴더를 옮겼어요</td><td>기록 수집 Hook에는 이 프로그램의 위치가 적혀 있습니다. 옮긴 뒤에는 각 폴더를 열어 한 번 다시 적용하면 새 위치로 바뀝니다.</td></tr>
+      <tr><td>외부 수정 충돌이라고 나와요</td><td>화면을 연 뒤에 다른 프로그램이나 편집기가 그 파일을 고쳤다는 뜻입니다. <b>다시 읽기</b>를 눌러 지금 내용을 불러온 뒤 다시 확인하고 적용하세요.</td></tr>
       <tr><td>폴더를 찾지 못했다고 나와요</td><td>경로가 실제로 있는 폴더인지 확인하세요. <code>~</code>로 시작하는 경로도 쓸 수 있습니다.</td></tr></table></section>
     </div></div>`;
 }
