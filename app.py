@@ -399,7 +399,7 @@ def apply_changes(project, changes, label=""):
 
 # ---------- 적용 이력 / 복원 ----------
 def load_history():
-    return json.load(open(HISTORY, encoding="utf-8")) if os.path.exists(HISTORY) else []
+    return json.loads(read_text(HISTORY)) if os.path.exists(HISTORY) else []
 
 
 def add_history(project, files, label, restores=None):
@@ -518,7 +518,7 @@ def load_models():
     best = None
     for path in glob.glob(os.path.join(CATALOG_DIR, "*.json")):
         try:
-            d = json.load(open(path))
+            d = json.loads(read_text(path))
             cfg = d["catalog"]["config"]
             cfg["models"][0]["id"]
         except Exception:
@@ -578,11 +578,11 @@ def same_path(p):
 
 
 def load_sets():
-    return json.load(open(SETS, encoding="utf-8")) if os.path.exists(SETS) else {}
+    return json.loads(read_text(SETS)) if os.path.exists(SETS) else {}
 
 
 def load_library():
-    lib = json.load(open(LIBRARY, encoding="utf-8")) if os.path.exists(LIBRARY) else {}
+    lib = json.loads(read_text(LIBRARY)) if os.path.exists(LIBRARY) else {}
     return {"roles": lib.get("roles", []), "folders": lib.get("folders", [EXAMPLE])}
 
 
@@ -595,7 +595,7 @@ def read_codex_child(path):
     부모 대화를 이어받은 자식은 앞부분에 부모 기록이 복사돼 있어서, 자식 자신의 구간만 본다."""
     info = {"applied_role": None, "parent_id": None, "model": None, "effort": None, "actions": [], "result": None, "state": "진행 중"}
     start = 0
-    for n, line in enumerate(open(path, encoding="utf-8")):
+    for n, line in enumerate(read_text(path).split("\n")):
         try:
             e = json.loads(line)
             p = e.get("payload") or {}
@@ -622,7 +622,7 @@ def read_codex_child(path):
 
 def fill_codex(recs):
     """Codex 기록에 자식 세션 원문에서 읽은 내용을 붙인다. 끝난 세션은 data/에 보관해 원문이 지워져도 남는다."""
-    cache = json.load(open(CODEX_CHILDREN, encoding="utf-8")) if os.path.exists(CODEX_CHILDREN) else {}
+    cache = json.loads(read_text(CODEX_CHILDREN)) if os.path.exists(CODEX_CHILDREN) else {}
     dirty = False
     for r in recs:
         if r.get("product") != "codex":
@@ -648,7 +648,7 @@ def load_delegations(project=None):
         return []
     known = {same_path(p): p for p in load_library()["folders"]}
     recs = []
-    for l in open(DELEGATIONS, encoding="utf-8"):
+    for l in read_text(DELEGATIONS).split("\n"):
         try:
             recs.append(json.loads(l))
         except ValueError:
@@ -707,7 +707,7 @@ def raw_compare(rec):
     raw = {"request": None, "role": None, "result": None}
     path = rec.get("transcript_path") or ""
     if os.path.exists(path):
-        for line in open(path, encoding="utf-8"):
+        for line in read_text(path).split("\n"):
             try:
                 content = (json.loads(line).get("message") or {}).get("content")
             except Exception:

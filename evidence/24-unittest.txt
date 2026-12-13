@@ -1,0 +1,65 @@
+# 자동 회귀 검사 실행 결과
+
+$ python3 --version
+Python 3.13.9
+$ python3 -m unittest discover -s tests -v
+test_edit_keeps_unknown_fields_and_second_apply_changes_nothing (test_app.ClaudeRoles.test_edit_keeps_unknown_fields_and_second_apply_changes_nothing) ... ok
+test_file_outside_role_folders_is_never_written (test_app.ClaudeRoles.test_file_outside_role_folders_is_never_written) ... ok
+test_personal_role_is_listed_with_its_source (test_app.ClaudeRoles.test_personal_role_is_listed_with_its_source) ... ok
+test_broken_toml_is_shown_but_not_touched (test_app.CodexRoles.test_broken_toml_is_shown_but_not_touched) ... ok
+test_edit_keeps_comments_unknown_keys_and_tables (test_app.CodexRoles.test_edit_keeps_comments_unknown_keys_and_tables) ... ok
+test_personal_codex_role_is_read_only (test_app.CodexRoles.test_personal_codex_role_is_read_only) ... ok
+test_failure_in_the_middle_rolls_back_what_was_written (test_app.ConflictAndRestore.test_failure_in_the_middle_rolls_back_what_was_written) ... ok
+test_file_changed_outside_after_reading_blocks_the_apply (test_app.ConflictAndRestore.test_file_changed_outside_after_reading_blocks_the_apply) ... ok
+test_restore_reverts_only_files_still_as_the_program_wrote_them (test_app.ConflictAndRestore.test_restore_reverts_only_files_still_as_the_program_wrote_them) ... ok
+test_claude_delegation_is_recorded_and_matches_the_transcript (test_app.Delegations.test_claude_delegation_is_recorded_and_matches_the_transcript) ... ok
+test_codex_delegation_reads_only_the_childs_own_part_of_the_rollout (test_app.Delegations.test_codex_delegation_reads_only_the_childs_own_part_of_the_rollout) ... ok
+test_hook_never_fails_the_agent_on_bad_input (test_app.Delegations.test_hook_never_fails_the_agent_on_bad_input) ... ok
+test_broken_settings_file_blocks_apply (test_app.Hooks.test_broken_settings_file_blocks_apply) ... ok
+test_each_product_gets_its_own_hook_file (test_app.Hooks.test_each_product_gets_its_own_hook_file) ... ok
+test_existing_settings_survive_and_hook_is_added_once (test_app.Hooks.test_existing_settings_survive_and_hook_is_added_once) ... ok
+test_hook_left_by_a_moved_program_folder_is_replaced_in_place (test_app.Hooks.test_hook_left_by_a_moved_program_folder_is_replaced_in_place) ... ok
+test_apply_with_a_stale_base_writes_nothing (test_app.Http.test_apply_with_a_stale_base_writes_nothing) ... ok
+test_requests_from_other_sites_are_refused (test_app.Http.test_requests_from_other_sites_are_refused) ... ok
+test_set_versions_pile_up_and_record_their_products (test_app.Http.test_set_versions_pile_up_and_record_their_products) ... ok
+test_effort_the_model_does_not_support_is_a_warning (test_app.Validation.test_effort_the_model_does_not_support_is_a_warning) ... ok
+test_name_shared_with_a_personal_role_and_unknown_model_are_warnings (test_app.Validation.test_name_shared_with_a_personal_role_and_unknown_model_are_warnings) ... ok
+test_new_role_needs_a_description_and_a_valid_name (test_app.Validation.test_new_role_needs_a_description_and_a_valid_name) ... ok
+test_same_name_twice_in_one_folder_is_reported (test_app.Validation.test_same_name_twice_in_one_folder_is_reported) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 1.869s
+
+OK
+
+$ /usr/bin/python3 --version   # macOS 기본 Python. tomllib이 없어 Codex 역할 파일 검사 4개를 건너뛴다
+Python 3.9.6
+$ /usr/bin/python3 -m unittest discover -s tests -v
+test_edit_keeps_unknown_fields_and_second_apply_changes_nothing (test_app.ClaudeRoles) ... ok
+test_file_outside_role_folders_is_never_written (test_app.ClaudeRoles) ... ok
+test_personal_role_is_listed_with_its_source (test_app.ClaudeRoles) ... ok
+test_broken_toml_is_shown_but_not_touched (test_app.CodexRoles) ... skipped 'Codex 역할 파일(TOML)은 Python 3.11 이상에서만 다룬다'
+test_edit_keeps_comments_unknown_keys_and_tables (test_app.CodexRoles) ... skipped 'Codex 역할 파일(TOML)은 Python 3.11 이상에서만 다룬다'
+test_personal_codex_role_is_read_only (test_app.CodexRoles) ... skipped 'Codex 역할 파일(TOML)은 Python 3.11 이상에서만 다룬다'
+test_failure_in_the_middle_rolls_back_what_was_written (test_app.ConflictAndRestore) ... ok
+test_file_changed_outside_after_reading_blocks_the_apply (test_app.ConflictAndRestore) ... ok
+test_restore_reverts_only_files_still_as_the_program_wrote_them (test_app.ConflictAndRestore) ... ok
+test_claude_delegation_is_recorded_and_matches_the_transcript (test_app.Delegations) ... ok
+test_codex_delegation_reads_only_the_childs_own_part_of_the_rollout (test_app.Delegations) ... ok
+test_hook_never_fails_the_agent_on_bad_input (test_app.Delegations) ... ok
+test_broken_settings_file_blocks_apply (test_app.Hooks) ... ok
+test_each_product_gets_its_own_hook_file (test_app.Hooks) ... skipped 'Codex 역할 파일(TOML)은 Python 3.11 이상에서만 다룬다'
+test_existing_settings_survive_and_hook_is_added_once (test_app.Hooks) ... ok
+test_hook_left_by_a_moved_program_folder_is_replaced_in_place (test_app.Hooks) ... ok
+test_apply_with_a_stale_base_writes_nothing (test_app.Http) ... ok
+test_requests_from_other_sites_are_refused (test_app.Http) ... ok
+test_set_versions_pile_up_and_record_their_products (test_app.Http) ... ok
+test_effort_the_model_does_not_support_is_a_warning (test_app.Validation) ... ok
+test_name_shared_with_a_personal_role_and_unknown_model_are_warnings (test_app.Validation) ... ok
+test_new_role_needs_a_description_and_a_valid_name (test_app.Validation) ... ok
+test_same_name_twice_in_one_folder_is_reported (test_app.Validation) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 1.892s
+
+OK (skipped=4)
