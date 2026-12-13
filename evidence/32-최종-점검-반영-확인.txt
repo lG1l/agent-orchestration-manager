@@ -1,0 +1,99 @@
+# 최종 점검(inspection/inspection-final.md) 지적 사항을 고친 뒤 확인
+
+점검 대상은 고치기 전 상태이고, 아래는 고친 뒤 상태에서 실행한 결과다.
+
+## 1. 자동 검사
+
+$ python3 --version
+Python 3.13.9
+$ python3 -m unittest discover -s tests -v
+test_edit_keeps_unknown_fields_and_second_apply_changes_nothing (test_app.ClaudeRoles.test_edit_keeps_unknown_fields_and_second_apply_changes_nothing) ... ok
+test_file_outside_role_folders_is_never_written (test_app.ClaudeRoles.test_file_outside_role_folders_is_never_written) ... ok
+test_file_without_a_header_gets_its_name_and_crlf_stays_crlf (test_app.ClaudeRoles.test_file_without_a_header_gets_its_name_and_crlf_stays_crlf) ... ok
+test_personal_role_is_listed_with_its_source (test_app.ClaudeRoles.test_personal_role_is_listed_with_its_source) ... ok
+test_project_instruction_files_are_shown_as_they_are (test_app.ClaudeRoles.test_project_instruction_files_are_shown_as_they_are) ... ok
+test_value_written_over_several_lines_is_read_and_replaced_whole (test_app.ClaudeRoles.test_value_written_over_several_lines_is_read_and_replaced_whole) ... ok
+test_broken_toml_is_shown_but_not_touched (test_app.CodexRoles.test_broken_toml_is_shown_but_not_touched) ... ok
+test_edit_keeps_comments_unknown_keys_and_tables (test_app.CodexRoles.test_edit_keeps_comments_unknown_keys_and_tables) ... ok
+test_personal_codex_role_is_read_only (test_app.CodexRoles.test_personal_codex_role_is_read_only) ... ok
+test_failure_in_the_middle_rolls_back_what_was_written (test_app.ConflictAndRestore.test_failure_in_the_middle_rolls_back_what_was_written) ... ok
+test_file_changed_outside_after_reading_blocks_the_apply (test_app.ConflictAndRestore.test_file_changed_outside_after_reading_blocks_the_apply) ... ok
+test_file_that_failed_while_being_written_is_put_back_too (test_app.ConflictAndRestore.test_file_that_failed_while_being_written_is_put_back_too) ... ok
+test_restore_reverts_only_files_still_as_the_program_wrote_them (test_app.ConflictAndRestore.test_restore_reverts_only_files_still_as_the_program_wrote_them) ... ok
+test_claude_delegation_is_recorded_and_matches_the_transcript (test_app.Delegations.test_claude_delegation_is_recorded_and_matches_the_transcript) ... ok
+test_codex_delegation_reads_only_the_childs_own_part_of_the_rollout (test_app.Delegations.test_codex_delegation_reads_only_the_childs_own_part_of_the_rollout) ... ok
+test_hook_never_fails_the_agent_on_bad_input (test_app.Delegations.test_hook_never_fails_the_agent_on_bad_input) ... ok
+test_broken_settings_file_blocks_apply (test_app.Hooks.test_broken_settings_file_blocks_apply) ... ok
+test_each_product_gets_its_own_hook_file (test_app.Hooks.test_each_product_gets_its_own_hook_file) ... ok
+test_existing_settings_survive_and_hook_is_added_once (test_app.Hooks.test_existing_settings_survive_and_hook_is_added_once) ... ok
+test_hook_left_by_a_moved_program_folder_is_replaced_in_place (test_app.Hooks.test_hook_left_by_a_moved_program_folder_is_replaced_in_place) ... ok
+test_settings_file_keeps_its_own_indent_width (test_app.Hooks.test_settings_file_keeps_its_own_indent_width) ... ok
+test_apply_with_a_stale_base_writes_nothing (test_app.Http.test_apply_with_a_stale_base_writes_nothing) ... ok
+test_folder_holding_the_personal_role_folder_cannot_be_registered (test_app.Http.test_folder_holding_the_personal_role_folder_cannot_be_registered) ... ok
+test_request_missing_a_field_gets_an_error_answer (test_app.Http.test_request_missing_a_field_gets_an_error_answer) ... ok
+test_requests_from_other_sites_are_refused (test_app.Http.test_requests_from_other_sites_are_refused) ... ok
+test_set_versions_pile_up_and_record_their_products (test_app.Http.test_set_versions_pile_up_and_record_their_products) ... ok
+test_effort_the_model_does_not_support_is_a_warning (test_app.Validation.test_effort_the_model_does_not_support_is_a_warning) ... ok
+test_name_shared_with_a_personal_role_and_unknown_model_are_warnings (test_app.Validation.test_name_shared_with_a_personal_role_and_unknown_model_are_warnings) ... ok
+test_new_role_needs_a_description_and_a_valid_name (test_app.Validation.test_new_role_needs_a_description_and_a_valid_name) ... ok
+test_same_name_twice_in_one_folder_is_reported (test_app.Validation.test_same_name_twice_in_one_folder_is_reported) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 2.895s
+
+OK
+
+$ /usr/bin/python3 --version   (tomllib 없는 버전)
+Python 3.9.6
+$ /usr/bin/python3 -m unittest discover -s tests
+----------------------------------------------------------------------
+Ran 30 tests in 2.898s
+
+OK (skipped=4)
+
+## 2. 실행 중인 프로그램에 요청을 보내 확인 (임시 데이터 폴더, 시험 폴더 <시험 폴더>)
+
+처음 역할 파일 <시험 폴더>/.claude/agents/folded.md (설명을 여러 줄로 쓴 머리말):
+---
+name: folded
+description: >
+  여러 줄로 쓴
+  설명이다.
+tools: Read
+---
+
+읽기만 한다.
+
+홈 폴더(~)를 폴더로 등록: HTTP 400  ← 거절 (점검 결함 8)
+시험 폴더 등록: True
+프로젝트 지침 파일 (경로, 글자 수): [('CLAUDE.md', 38), ('AGENTS.md', 26)]
+여러 줄 설명을 읽은 값: '여러 줄로 쓴 설명이다.'  ← 결함 1
+화면을 연 시점(base) 없이 적용 요청: HTTP 400  ← 거절 (결함 6)
+폴더 없이 조회: HTTP 400 | 없는 기록의 원문 조회: HTTP 400  ← 오류 응답 (결함 9)
+설명을 고쳐 적용 → 쓴 파일: ['folded.md', 'settings.json'] | 알림 [] | 충돌 []
+적용 뒤 역할 파일 (설명 줄이 통째로 바뀌고 tools 는 그대로):
+---
+name: folded
+description: 한 줄로 고친 설명
+tools: Read
+---
+
+읽기만 한다.
+
+같은 내용 다시 적용 → 쓴 파일: []
+
+## 3. 비교 평가의 조건 C 를 고친 프로그램으로 다시 실행 (새로 만든 시험 폴더)
+
+$ python3 evaluation/mkfixture.py <시험 폴더> <스냅샷 폴더>
+$ ORCH_PORT=8799 python3 evaluation/run_c.py <시험 폴더> <스냅샷 폴더>   (과제별 판정 줄만 옮김)
+과제 1: 16/16 통과
+과제 2: 19/19 통과
+  반복 적용에서 쓴 파일 수: 0
+과제 3: 14/14 통과
+과제 4: 19/19 통과
+
+## 4. 점검 보고의 결함 3 가운데 한 가지는 재현되지 않았다
+
+보고는 "이미 들어 있는 Hook 항목의 서식이 다르면 미설치로 보인다"고 했다. 한 줄로 압축한 설정 파일로 해 본 결과:
+  설치 여부 판정: True
+  다시 적용할 때 바뀌는 파일: []

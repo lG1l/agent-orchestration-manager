@@ -48,6 +48,8 @@ PRODUCTS = {
               "user_dir": CODEX_AGENTS, "name": r"[a-z0-9][a-z0-9_-]*"},
 }
 FIELDS = ("model", "effort", "description", "body")
+# 제품이 폴더에서 읽는 지침 파일. 원문을 보여 주기만 하고 고치지 않는다.
+DOCS = ("CLAUDE.md", os.path.join(".claude", "CLAUDE.md"), "AGENTS.md")
 
 
 def read_text(path):
@@ -57,7 +59,11 @@ def read_text(path):
 
 def write_text(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    crlf = False
+    if os.path.isfile(path):  # 원래 줄바꿈 방식을 따른다
+        with open(path, "rb") as f:
+            crlf = b"\r\n" in f.read()
+    with open(path, "w", encoding="utf-8", newline="\r\n" if crlf else "\n") as f:
         f.write(text)
 
 
@@ -76,15 +82,21 @@ def parse_role(text):
     if text.startswith("---\n") and "\n---" in text[4:]:
         end = text.index("\n---", 4)
         fm, body = text[4:end], text[end + 4:]
-    fields = {}
+    fields, key = {}, None
     for line in fm.splitlines():
+        if key and (not line.strip() or line.startswith((" ", "\t"))):  # 앞 키의 값이 여러 줄에 걸쳐 이어진다
+            fields[key] = (fields[key] + " " + line.strip()).strip()
+            continue
+        key = None
         if ":" in line and not line.startswith((" ", "\t", "#")):
             k, v = line.split(":", 1)
-            v = v.strip()
+            key, v = k.strip(), v.strip()
             try:
-                fields[k.strip()] = json.loads(v) if v.startswith('"') else v.strip("'")
+                fields[key] = json.loads(v) if v.startswith('"') else v.strip("'")
             except ValueError:
-                fields[k.strip()] = v.strip("\"'")
+                fields[key] = v.strip("\"'")
+            if re.fullmatch(r"[>|][+-]?", v):  # 블록 표기(> 또는 |)는 다음 줄부터가 값이다
+                fields[key] = ""
     return fm, fields, body.strip("\n")
 
 
@@ -122,16 +134,21 @@ def render_role(path, role):
     if all(want[k] == f.get(k, "") for k in keys) and body == role["body"].strip("\n"):
         return old, old
     lines = fm.splitlines()
+    if not fm and not old.startswith("---"):  # 머리말이 없던 파일에는 이름부터 적는다
+        lines = [f"name: {role['name']}"]
     for key in keys:
         if want[key] == f.get(key, ""):
             continue
-        idx = [i for i, l in enumerate(lines) if l.startswith(key + ":")]
-        if not want[key]:  # 비우면 줄을 지워 Claude Code 기본값을 따르게 한다
-            lines = [l for i, l in enumerate(lines) if i not in idx]
-        elif idx:
+        idx = []  # 이 키의 줄과, 그 값이 이어지는 들여쓴 줄
+        for i, l in enumerate(lines):
+            if l.startswith(key + ":") or (idx and idx[-1] == i - 1 and l.startswith((" ", "\t"))):
+                idx.append(i)
+        if idx and want[key]:
             lines[idx[0]] = f"{key}: {yaml_value(want[key])}"
-        else:
+            idx = idx[1:]
+        elif want[key]:
             lines.append(f"{key}: {yaml_value(want[key])}")
+        lines = [l for i, l in enumerate(lines) if i not in idx]  # 비우면 줄을 지워 Claude Code 기본값을 따르게 한다
     return old, "---\n" + "\n".join(lines) + "\n---\n\n" + role["body"].strip("\n") + "\n"
 
 
@@ -255,7 +272,8 @@ def render_hook(path, event, pattern, matcher, command):
     else:  # 맨 뒤에 추가해 기존 Hook의 순서를 바꾸지 않는다
         entry = {"hooks": [{"type": "command", "command": command}]}
         entries.append({"matcher": matcher, **entry} if matcher else entry)
-    return path, old, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"
+    indent = re.search(r'\n([ \t]+)"', old)  # 원래 파일의 들여쓰기 폭을 따른다
+    return path, old, json.dumps(cfg, indent=indent.group(1) if indent else 2, ensure_ascii=False) + "\n"
 
 
 def hook_file(project, product):
@@ -369,29 +387,33 @@ def validate(project, roles, changed):
 
 def conflicts_of(changes, base):
     """화면이 읽은 뒤 프로그램 밖에서 바뀐 파일. 이런 파일이 하나라도 있으면 아무것도 쓰지 않는다."""
-    if base is None:
-        return []
     known = {same_path(p): h for p, h in base.items()}
     return [p for p, old, new in changes if old != new and digest(old) != known.get(same_path(p), "")]
 
 
-def apply_changes(project, changes, label=""):
-    todo = [(p, old, new) for p, old, new in changes if old != new]
+def write_all(todo):
+    """[(path, 지금, 새 내용)]을 쓴다. → (오류 또는 None, 되돌린 파일).
+    하나라도 실패하면 쓰던 파일까지 모두 되돌려 일부만 바뀐 상태로 두지 않는다."""
     done = []
     try:
         for path, old, new in todo:
-            if new:
-                write_text(path, new)
-            else:
-                os.remove(path)
-            done.append((path, old, new))
-    except OSError as e:  # 여러 파일 중 하나라도 실패하면 이미 쓴 파일을 되돌려 일부만 적용된 상태로 두지 않는다
-        for path, old, new in reversed(done):
+            done.append((path, old))
+            write_text(path, new) if new else os.remove(path)
+    except (OSError, ValueError) as e:
+        for path, old in reversed(done):
             try:
                 write_text(path, old) if old else os.remove(path)
             except OSError:
                 pass
-        return {"written": [], "error": str(e), "rolled_back": [p for p, _, _ in done]}
+        return str(e), [p for p, _ in done[:-1]]
+    return None, []
+
+
+def apply_changes(project, changes, label=""):
+    todo = [(p, old, new) for p, old, new in changes if old != new]
+    error, rolled_back = write_all(todo)
+    if error:
+        return {"written": [], "error": error, "rolled_back": rolled_back}
     if todo:
         add_history(project, todo, label or ", ".join(os.path.basename(p) for p, _, _ in todo))
     return {"written": [p for p, _, _ in todo]}
@@ -434,9 +456,8 @@ def last_written(project):
 def restore_target(project):
     """되돌릴 수 있는 적용: 아직 되돌리지 않은 가장 최근 적용."""
     for h in reversed(load_history()):
-        if (same_path(h["project"]) == same_path(project) and not h["undone"] and not h["restores"]
-                and any(is_role_file(project, f["path"]) for f in h["files"])):
-            return h
+        if same_path(h["project"]) == same_path(project) and any(is_role_file(project, f["path"]) for f in h["files"]):
+            return None if h["undone"] or h["restores"] else h  # 되돌린 뒤에는 그 앞의 적용으로 더 거슬러 가지 않는다
     return None
 
 
@@ -475,8 +496,9 @@ def restore(project, entry_id):
     if not target or target["id"] != entry_id:
         return {"error": "되돌릴 수 있는 것은 가장 최근 적용뿐입니다. 화면을 새로 고치세요."}
     changes, skipped = restore_plan(project, target)
-    for path, old, new in changes:
-        write_text(path, new) if new else os.remove(path)
+    error, _ = write_all(changes)
+    if error:
+        return {"error": "되돌리지 못했습니다: " + error}
     if changes:
         add_history(project, changes, f"{target['time']} 적용 되돌리기", restores=target["id"])
     hist = load_history()
@@ -587,7 +609,8 @@ def load_library():
 
 
 def save_json(path, obj):
-    write_text(path, json.dumps(obj, ensure_ascii=False, indent=2))
+    write_text(path + ".tmp", json.dumps(obj, ensure_ascii=False, indent=2))
+    os.replace(path + ".tmp", path)  # 쓰다 멈춰도 원래 파일이 잘리지 않는다
 
 
 def read_codex_child(path):
@@ -667,6 +690,18 @@ def folder_roles(project):
     for product, spec in PRODUCTS.items():
         roles += read_roles(role_dir(project, product), "프로젝트", product) + read_roles(spec["user_dir"], "개인 공통", product)
     return roles
+
+
+def project_docs(project):
+    docs = []
+    for name in DOCS:
+        path = os.path.join(project, name)
+        if os.path.isfile(path):
+            try:
+                docs.append({"path": path, "text": read_text(path)})
+            except (OSError, UnicodeDecodeError) as e:
+                docs.append({"path": path, "error": str(e)})
+    return docs
 
 
 def folder_summaries():
@@ -750,9 +785,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(403)
         return False
 
-    def do_GET(self):
+    def guarded(self, handle):
         if not self.allowed():
             return
+        try:
+            handle()
+        except (KeyError, ValueError, StopIteration):  # 빠진 항목, 잘못된 JSON, 없는 id
+            self.send_error(400)
+
+    def do_GET(self):
+        self.guarded(self.get)
+
+    def do_POST(self):
+        self.guarded(self.post)
+
+    def get(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/":
@@ -775,7 +822,7 @@ class Handler(BaseHTTPRequestHandler):
             base = {r["path"]: r["hash"] for r in roles}
             base.update({hook_file(project, p): digest(current(hook_file(project, p))) for p in PRODUCTS})
             return self.send({"project": project, "hook": {p: hook_installed(project, p) for p in PRODUCTS},
-                              "roles": roles, "base": base, "history": history_view(project)})
+                              "roles": roles, "base": base, "history": history_view(project), "docs": project_docs(project)})
         if u.path == "/api/delegations":
             return self.send(load_delegations())
         if u.path == "/api/raw":
@@ -783,9 +830,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(raw_compare(rec))
         self.send_error(404)
 
-    def do_POST(self):
-        if not self.allowed():
-            return
+    def post(self):
         b = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or "{}")
         if self.path == "/api/library":  # 역할 보관함 전체를 바꿔 저장한다
             lib = load_library()
@@ -800,6 +845,9 @@ class Handler(BaseHTTPRequestHandler):
                 lib["folders"] = [p for p in lib["folders"] if p not in same]
             elif not os.path.isdir(path):
                 return self.send_error(404)
+            elif same_path(path) == same_path(os.path.expanduser("~")) or any(
+                    same_path(role_dir(path, p)) == same_path(spec["user_dir"]) for p, spec in PRODUCTS.items()):
+                return self.send_error(400)  # 홈 폴더: 개인 공통 역할 폴더가 프로젝트 역할 폴더로 다뤄진다
             elif not same:
                 lib["folders"].append(path)
             save_json(LIBRARY, lib)
@@ -818,7 +866,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({})
         if self.path in ("/api/preview", "/api/apply"):
             changes, problems = plan(b["project"], b["roles"])
-            conflicts = conflicts_of(changes, b.get("base"))
+            conflicts = conflicts_of(changes, b["base"])
             if self.path == "/api/preview":
                 return self.send({"diff": diff_of(changes), "problems": problems, "conflicts": conflicts})
             if conflicts or any(p["level"] == "error" for p in problems):  # 하나라도 걸리면 아무 파일도 쓰지 않는다

@@ -100,11 +100,35 @@ class ClaudeRoles(Case):
         changes, _ = app.plan(self.project, app.folder_roles(self.project))
         self.assertEqual([c for c in changes if c[1] != c[2]], [])  # 두 번째 적용은 아무것도 바꾸지 않는다
 
+    def test_value_written_over_several_lines_is_read_and_replaced_whole(self):
+        path = self.put("---\nname: researcher\ndescription: >\n  코드를 읽고\n  조사한다.\ntools: Read\n---\n\n읽기만 한다.\n",
+                        ".claude", "agents", "researcher.md")
+        r = self.role("researcher")
+        self.assertEqual(r["description"], "코드를 읽고 조사한다.")
+        self.apply([dict(r, model="haiku")])  # 다른 항목만 고치면 여러 줄 값은 원문 그대로
+        self.assertIn("description: >\n  코드를 읽고\n  조사한다.\ntools: Read\nmodel: haiku\n---", app.read_text(path))
+        self.apply([dict(self.role("researcher"), description="새 설명")])  # 고치면 이어진 줄까지 한 줄로 바뀐다
+        self.assertIn("name: researcher\ndescription: 새 설명\ntools: Read\nmodel: haiku\n---", app.read_text(path))
+
+    def test_file_without_a_header_gets_its_name_and_crlf_stays_crlf(self):
+        path = self.path(".claude", "agents", "plain.md")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "wb") as f:
+            f.write("첫 줄.\r\n둘째 줄.\r\n".encode())
+        self.apply([dict(self.role("plain"), description="설명")])
+        with open(path, "rb") as f:
+            self.assertEqual(f.read().decode(), "---\r\nname: plain\r\ndescription: 설명\r\n---\r\n\r\n첫 줄.\r\n둘째 줄.\r\n")
+
     def test_personal_role_is_listed_with_its_source(self):
         app.write_text(os.path.join(app.USER_AGENTS, "planner.md"), "---\nname: planner\ndescription: 계획\n---\n\n계획한다.\n")
         self.put(RESEARCHER, ".claude", "agents", "researcher.md")
         self.assertEqual({r["name"]: r["source"] for r in app.folder_roles(self.project)},
                          {"researcher": "프로젝트", "planner": "개인 공통"})
+
+    def test_project_instruction_files_are_shown_as_they_are(self):
+        self.assertEqual(app.project_docs(self.project), [])
+        path = self.put("# 지침\n한국어로 답한다.\n", "AGENTS.md")
+        self.assertEqual(app.project_docs(self.project), [{"path": path, "text": "# 지침\n한국어로 답한다.\n"}])
 
     def test_file_outside_role_folders_is_never_written(self):
         outside = self.put("그대로", "notes.md")
@@ -123,6 +147,12 @@ class Hooks(Case):
         post = cfg["hooks"]["PostToolUse"]
         self.assertEqual(post[0]["hooks"][0]["command"], "echo mine")
         self.assertEqual([e["hooks"][0]["command"] for e in post[1:]], [app.HOOK_CMD])
+        self.assertTrue(app.hook_installed(self.project, "claude"))
+
+    def test_settings_file_keeps_its_own_indent_width(self):
+        path = self.put(json.dumps({"permissions": {"deny": ["Read(./.env)"]}}, indent=4), ".claude", "settings.json")
+        self.apply([])
+        self.assertTrue(app.read_text(path).startswith('{\n    "permissions": {\n        "deny": ['))
         self.assertTrue(app.hook_installed(self.project, "claude"))
 
     def test_hook_left_by_a_moved_program_folder_is_replaced_in_place(self):
@@ -237,6 +267,7 @@ class ConflictAndRestore(Case):
         self.assertIn("밖에서 덧붙인 줄.", app.read_text(kept))  # 밖에서 고친 파일은 덮어쓰지 않는다
         self.assertTrue(app.hook_installed(self.project, "claude"))  # 기록 수집 설정은 되돌리지 않는다
         self.assertIn("error", app.restore(self.project, view[0]["id"]))  # 같은 적용을 두 번 되돌릴 수 없다
+        self.assertFalse(any(h.get("restorable") for h in app.history_view(self.project)))  # 그 앞의 적용으로 더 거슬러 가지 않는다
 
     def test_failure_in_the_middle_rolls_back_what_was_written(self):
         first = self.put(RESEARCHER, ".claude", "agents", "researcher.md")
@@ -246,6 +277,12 @@ class ConflictAndRestore(Case):
         self.assertEqual((out["written"], out["rolled_back"]), ([], [first]))
         self.assertEqual(app.read_text(first), RESEARCHER)
         self.assertEqual(app.load_history(), [])
+
+    def test_file_that_failed_while_being_written_is_put_back_too(self):
+        path = self.put(RESEARCHER, ".claude", "agents", "researcher.md")
+        out = app.apply_changes(self.project, [(path, RESEARCHER, "깨진 글자 \udcff\n")])  # 쓰는 도중에 인코딩 오류
+        self.assertEqual((out["written"], "error" in out), ([], True))
+        self.assertEqual(app.read_text(path), RESEARCHER)
 
 
 class Delegations(Case):
@@ -328,6 +365,21 @@ class Http(Case):
         with self.assertRaises(urllib.error.HTTPError) as e:
             self.call("/api/state", origin="http://evil.example")
         self.assertEqual(e.exception.code, 403)
+
+    def test_folder_holding_the_personal_role_folder_cannot_be_registered(self):
+        spec = app.PRODUCTS["codex"]
+        self.addCleanup(spec.update, user_dir=spec["user_dir"])
+        spec["user_dir"] = self.path(".codex", "agents")  # 이 폴더가 홈 폴더인 경우
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/folders", {"path": self.project})
+        self.assertEqual(e.exception.code, 400)
+        self.assertNotIn(self.project, app.load_library()["folders"])
+
+    def test_request_missing_a_field_gets_an_error_answer(self):
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/apply", {"project": self.project, "roles": []})  # base 없이는 외부 수정을 가려낼 수 없다
+        self.assertEqual(e.exception.code, 400)
+        self.assertFalse(os.path.exists(self.path(".claude", "settings.json")))
 
     def test_set_versions_pile_up_and_record_their_products(self):
         roles = [{"product": "claude", "name": "a"}, {"product": "codex", "name": "b"}]

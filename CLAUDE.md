@@ -46,6 +46,7 @@ Claude Code와 Codex의 서브에이전트 설정을 GUI에서 편집·적용하
   - Claude Code: `.claude/agents/*.md`, `.claude/settings.json`(위임 수집 Hook 한 항목)
   - Codex: `.codex/agents/*.toml`, `.codex/hooks.json`(위임 수집 Hook 한 항목)
 - 폴더 화면은 디스크의 현재 상태를 읽어 보여 준다. 화면을 연 뒤 밖에서 바뀐 파일이 있으면 적용을 막는다.
+- 폴더의 지침 파일(`CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`)은 원문을 보여 주기만 하고 고치지 않는다.
 - 적용 이력은 `data/history.json`, 위임 기록은 `data/delegations.jsonl`에 쌓는다.
 - `data/`와 예제 폴더의 Hook 설정 파일에는 기기별 경로가 들어가므로 올리지 않는다.
 - 환경 변수: `ORCH_PORT`, `ORCH_NO_BROWSER`, `ORCH_DATA`, `ORCH_USER_AGENTS`, `ORCH_CODEX_AGENTS`. 모듈을 불러올 때 한 번 읽는다.
