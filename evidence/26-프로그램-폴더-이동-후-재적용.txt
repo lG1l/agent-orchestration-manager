@@ -1,0 +1,96 @@
+# 프로그램 폴더를 옮긴 뒤 다시 적용하면, 대상 폴더에 남은 옛 경로의 Hook 항목이 새 경로로 바뀌는지 실제로 해 본 기록
+# 대상 폴더: ~/orchestration-demo-target (사용자가 원래 쓰던 권한 설정과 Hook 하나가 이미 있음)
+
+## 1. 프로그램이 ~/orchestration-manager-demo 에 있을 때 적용
+적용 전 수집 Hook 설치 여부: {'claude': False, 'codex': False}
+쓴 파일: ['~/orchestration-demo-target/.claude/settings.json']
+$ cat ~/orchestration-demo-target/.claude/settings.json
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 사용자가 원래 쓰던 Hook"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"~/orchestration-manager-demo/hook.py\" || true"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+
+## 2. 프로그램 폴더를 ~/orchestration-manager-moved 로 옮기고 다시 실행
+$ mv ~/orchestration-manager-demo ~/orchestration-manager-moved
+수집 Hook 설치 여부(옛 경로를 가리키므로 설치되지 않은 것으로 본다): {'claude': False, 'codex': False}
+
+미리보기:
+{
+ "path": "~/orchestration-demo-target/.claude/settings.json",
+ "diff": "--- 현재 ~/orchestration-demo-target/.claude/settings.json
++++ 적용 후 ~/orchestration-demo-target/.claude/settings.json
+@@ -20,7 +20,7 @@
+         "hooks": [
+           {
+             "type": "command",
+-            "command": "python3 \\"~/orchestration-manager-demo/hook.py\\" || true"
++            "command": "python3 \\"~/orchestration-manager-moved/hook.py\\" || true"
+           }
+         ]
+       }
+"
+}
+
+쓴 파일: ['~/orchestration-demo-target/.claude/settings.json']
+$ cat ~/orchestration-demo-target/.claude/settings.json
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 사용자가 원래 쓰던 Hook"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"~/orchestration-manager-moved/hook.py\" || true"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+hook.py 를 부르는 항목 수: 1 · 옛 경로가 남아 있는가: False · 사용자의 원래 Hook이 남아 있는가: True · 원래 권한 설정이 남아 있는가: True
+
+## 3. 같은 내용으로 한 번 더 적용
+쓴 파일: [] (없어야 한다)
+수집 Hook 설치 여부: {'claude': True, 'codex': False}

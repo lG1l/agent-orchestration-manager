@@ -1,0 +1,34 @@
+# 깨끗한 복제본(~/orchestration-manager-demo)에서 Claude Code를 실제로 실행해
+# Repo의 .claude/ 설정(Hook, Skill, 서브에이전트)이 불려 오는지 확인한 기록
+# 출력은 `claude -p … --output-format stream-json --verbose` 에서 해당 줄만 뽑았다. Key 모양 예시는 일부를 *로 가렸다.
+
+## 1. 세션 시작 정보: 이 Repo가 추가한 서브에이전트와 Skill이 목록에 있다
+cwd: ~/orchestration-manager-demo
+agents: ['claude', 'claude-code-guide', 'Explore', 'general-purpose', 'inspector', 'Plan', 'statusline-setup', 'web-fetch'] → inspector 포함: True
+skills 가운데 verify 포함: True
+
+## 2. PreToolUse Hook: Key 모양이 든 파일을 커밋하려 하자 명령 실행 전에 막았다
+$ claude -p "Bash 도구로 정확히 이 명령을 한 번 실행해: git add probe_tmp.txt && git commit -m probe …" --allowedTools "Bash(git add:*),Bash(git commit:*)"
+[에이전트의 도구 호출] git add probe_tmp.txt && git commit -m probe
+[도구 결과] PreToolUse:Bash hook error: [python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/check_public.py"]: 공개 Repo에 올라가면 안 되는 내용이 1곳 있습니다. 지우거나 ~ 로 바꾼 뒤 다시 하세요.
+  [API Key 모양] probe_tmp.txt: KEY = "sk-****"
+[그 뒤 git log 맨 위는 그대로, probe_tmp.txt 는 추적하지 않는 파일로 남음]
+
+## 3. PostToolUse Hook: 실패하는 검사가 있는 상태에서 파이썬 파일을 고치자 검사 결과를 에이전트에게 돌려줬다
+$ claude -p "Edit 도구로 hook.py 파일 맨 끝에 '# probe' 한 줄만 추가해. 그 뒤에 도구나 Hook이 돌려준 내용이 있으면 글자 그대로 알려 줘 …" --allowedTools "Read,Edit"
+[에이전트가 받은 내용] PostToolUse:Edit hook blocking error from command: "python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/run_tests.py"": [python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/run_tests.py"]: 자동 검사가 실패했습니다. 고친 뒤에 다음 작업으로 넘어가세요.
+.........E.............F
+…(이하 실패한 검사의 출력)
+
+확인 뒤 복제본의 시험용 파일과 hook.py 변경은 되돌렸다.
+
+## 이 실행에서 드러난 것
+3번 출력의 "E" 하나는 일부러 넣은 실패(F)가 아니라 검사 쪽 결함이었다.
+Claude Code는 Hook을 부를 때 CLAUDE_PROJECT_DIR 환경 변수를 넣어 주는데, 검사가 그 값을 hook.py에 그대로 물려줘서
+위임 기록의 폴더가 시험용 폴더가 아닌 Repo 폴더로 적혔다. 터미널에서 직접 돌릴 때는 나타나지 않던 문제다.
+검사를 시작할 때 그 변수를 지우도록 고쳤고, 변수를 넣은 채로 다시 돌려 확인했다.
+
+$ CLAUDE_PROJECT_DIR=/nonexistent/x python3 -m unittest discover -s tests   (고치기 전)
+FAILED (errors=1)
+$ CLAUDE_PROJECT_DIR=/nonexistent/x python3 -m unittest discover -s tests   (고친 뒤)
+OK

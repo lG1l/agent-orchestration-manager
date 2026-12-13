@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.realpath(tempfile.mkdtemp(prefix="orch-test-"))
 os.environ.update(ORCH_DATA=os.path.join(ROOT, "data"), ORCH_USER_AGENTS=os.path.join(ROOT, "user-claude"),
                   ORCH_CODEX_AGENTS=os.path.join(ROOT, "user-codex"))
+os.environ.pop("CLAUDE_PROJECT_DIR", None)  # Claude Code 세션 안에서 돌려도 hook.py가 시험용 폴더를 기록하게
 sys.path.insert(0, HERE)
 import app  # noqa: E402  환경 변수를 정한 뒤에 불러와야 임시 폴더를 쓴다
 
