@@ -365,7 +365,7 @@ function fieldsHTML(r, ro) {
   else if (r.model && r.model !== 'inherit') modelHint = `모델 목록에 없는 값입니다. 적힌 그대로 ${label}에 전달됩니다.`;
   const free = !m.models.length && !m.aliases.length;  // 모델 목록을 읽지 못한 제품은 이름을 직접 적는다
   const supported = run && run.efforts.length ? run.efforts : m.all_efforts;
-  const effBtn = (v, text) => `<button class="${(r.effort || '') === v ? 'on' : ''}" ${ro || (v && !supported.includes(v)) ? 'disabled' : ''} onclick="setField('effort','${v}',true)">${esc(text)}</button>`;
+  const effBtn = (v, text) => `<button class="${(r.effort || '') === v ? 'on' : ''}" ${ro || (v && !supported.includes(v)) ? 'disabled' : ''} data-v="${esc(v)}" onclick="setField('effort',this.dataset.v,true)">${esc(text)}</button>`;
   const efforts = [...m.all_efforts, ...(r.effort && !m.all_efforts.includes(r.effort) ? [r.effort] : [])];
   let effHint = r.effort ? `이 역할은 항상 노력 <b>${esc(effortLabel(r.effort, p))}</b> 수준으로 실행됩니다.` : '메인 대화의 노력 설정을 그대로 따릅니다.', effWarn = false;
   if (run && !run.efforts.length && p === 'claude') effHint = `${esc(run.name)} 모델은 노력을 조절할 수 없습니다.`;
@@ -731,7 +731,7 @@ function openHistory() {
         <span class="path">${e.files.map(p => esc(base(p))).join(', ')}</span></div>
       ${e.restorable ? (e.diff.length ? `<div class="hint" style="padding:10px 14px 0;margin:0">되돌리면 아래처럼 바뀝니다.</div>` + e.diff.map(f => `<pre>${diffBody(f.diff)}</pre>`).join('') : '')
         + (e.skipped.length ? `<div class="prob warn" style="margin:10px 14px"><b>건드리지 않는 파일</b><span>${e.skipped.map(p => esc(base(p))).join(', ')} — 적용한 뒤에 밖에서 고쳐져서 되돌리지 않습니다.</span></div>` : '')
-        + `<div style="padding:10px 14px 14px"><button class="btn small primary" ${e.diff.length ? '' : 'disabled'} onclick="restoreNow('${esc(e.id)}')">이 적용 되돌리기</button></div>` : ''}</div>`).join('')
+        + `<div style="padding:10px 14px 14px"><button class="btn small primary" ${e.diff.length ? '' : 'disabled'} data-id="${esc(e.id)}" onclick="restoreNow(this.dataset.id)">이 적용 되돌리기</button></div>` : ''}</div>`).join('')
       : '<div class="hint" style="padding-bottom:6px">아직 이 폴더에 적용한 기록이 없습니다.</div>')
     + `<div class="hint" style="padding:4px 0 16px">되돌리기는 역할 파일 가운데 프로그램이 마지막으로 쓴 내용 그대로인 것만 적용 전 내용으로 돌립니다. 그 뒤에 밖에서 고친 파일과 위임 기록 수집 설정은 건드리지 않습니다.</div>`,
     `<button class="btn" onclick="closeModal()">닫기</button>`);
@@ -762,7 +762,7 @@ const STATE_BADGE = { '완료': 'ok', '진행 중': 'warn', '중단됨': 'bad', 
 function recCard(r) {
   const c = S.cmp[r.id], cx = r.product === 'codex', mark = (ok, t) => `<span class="badge ${ok ? 'ok' : 'bad'}">${t} ${ok ? '일치' : '불일치'}</span>`;
   const acts = r.actions || [];
-  const compared = !c ? `<button class="btn small" onclick="compare('${esc(r.id)}')">세션 원문과 대조</button>`
+  const compared = !c ? `<button class="btn small" data-id="${esc(r.id)}" onclick="compare(this.dataset.id)">세션 원문과 대조</button>`
     : c.error ? '<span class="badge bad">세션 원문을 찾을 수 없음</span>'
     : '세션 원문 대조 ' + (cx ? '<span class="badge">요청 대조 불가(암호화)</span>' + mark(c.match.role, '역할') + mark(c.match.parent, '부모 세션') : mark(c.match.request, '요청') + mark(c.match.role, '역할'))
       + (cx && r.state !== '완료' ? '<span class="badge">결과 아직 없음</span>' : mark(c.match.result, '결과'));
