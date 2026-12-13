@@ -1,0 +1,55 @@
+실제 Claude Code 실행과 화면 조작으로 확인한 것 (복제본 ~/orchestration-manager-demo)
+환경: macOS, Python 3.13, Claude Code 2.1.329. 프로그램은 ORCH_PORT=8799, ORCH_USER_AGENTS=fixtures/user-agents 로 실행.
+아래 값은 프로그램 API(/api/roles, /api/delegations, /api/raw)가 돌려준 그대로이고, 홈 폴더만 ~ 로 바꿨다.
+
+[1] 화면에서 직접 눌러 본 것 (브라우저에서 실제 클릭)
+- 폴더 화면에서 researcher의 노력 버튼 "높음" → "기본값" → "중간"을 차례로 누름: 누를 때마다 선택 표시와 안내 문구가 바뀌고
+  노란 알림줄 "적용하지 않은 변경이 있습니다"가 뜸.
+- "변경 내용 확인": researcher.md 에서 `-effort: low` / `+effort: medium` 한 줄만 바뀌는 것으로 표시됨.
+- "폴더에 적용": 알림줄이 "폴더의 파일과 같습니다"로 바뀜. 디스크의 researcher.md 도 effort: medium.
+- "적용 이력" → "이 적용 되돌리기": researcher.md 가 effort: low 로 돌아옴. 위임 기록 수집 설정(.claude/settings.json)은 그대로 남음.
+- 위임 기록 화면 "세션 원문과 대조": 요청·역할·결과 모두 "일치"로 표시됨.
+- 조작하는 동안 브라우저 콘솔 오류 없음.
+
+[2] 적용 이력 (/api/roles 의 history, 최근 순)
+- 2026-12-13 18:10:07 · explorer.toml, hooks.json · 파일 ['~/orchestration-manager-demo/example-project/.codex/agents/explorer.toml', '~/orchestration-manager-demo/example-project/.codex/hooks.json'] · 되돌림=False · 되돌릴 수 있음=True
+- 2026-12-13 18:03:19 · 2026-12-13 18:02:23 적용 되돌리기 · 파일 ['~/orchestration-manager-demo/example-project/.claude/agents/researcher.md'] · 되돌림=False · 되돌릴 수 있음=False
+- 2026-12-13 18:02:23 · researcher.md, settings.json · 파일 ['~/orchestration-manager-demo/example-project/.claude/agents/researcher.md', '~/orchestration-manager-demo/example-project/.claude/settings.json'] · 되돌림=True · 되돌릴 수 있음=False
+
+[3] 폴더의 역할 상태 (/api/roles 의 roles)
+- claude · 프로젝트 · researcher · 모델 haiku · 노력 low · 제품에서 호출 확인 2026-12-13 18:10:29 · 외부 수정 False
+- claude · 프로젝트 · reviewer · 모델 sonnet · 노력 기본값 · 제품에서 호출 확인 2026-12-13 18:10:45 · 외부 수정 False
+- claude · 개인 공통 · planner · 모델 opus · 노력 기본값 · 제품에서 호출 확인 없음(실행 미확인) · 외부 수정 False
+- codex · 프로젝트 · explorer · 모델 gpt-6-luna · 노력 low · 제품에서 호출 확인 없음(실행 미확인) · 외부 수정 False
+- 위임 기록 수집 Hook 설치: {'claude': True, 'codex': True}
+
+[4] 실제 위임 기록 (/api/delegations) 과 세션 원문 대조 (/api/raw)
+실행한 명령 (example-project 폴더에서):
+  claude -p "researcher 역할로 calc.py 구조를 조사한 다음, reviewer 역할로 calc.py를 검토해 줘. 파일은 고치지 마." --allowedTools "Read,Grep,Glob,Agent,Task" --output-format json
+  (그보다 앞선 18:02 기록은 researcher 한 역할에만 맡긴 실행이다.)
+
+- 2026-12-13 18:10:45 · claude · 역할 reviewer · 모델 claude-sonnet-5-5 · 노력 medium · 세션 ad7336e1 · 자식 ID a9c04d11b0a895827
+  폴더: ~/orchestration-manager-demo/example-project
+  요청(앞 60자): 작업 폴더 ~/orchestration-manager-demo/example-project 의 calc.py…
+  수행한 작업: ['Read ~/orchestration-manager-demo/example-project/calc.py']
+  결과 길이: 1371자
+  세션 원문과 대조: 요청 일치=True · 역할 일치=True · 결과 일치=True
+- 2026-12-13 18:10:29 · claude · 역할 researcher · 모델 claude-haiku-5-5 · 노력 low · 세션 ad7336e1 · 자식 ID a4f5683420ed4c76a
+  폴더: ~/orchestration-manager-demo/example-project
+  요청(앞 60자): 작업 폴더 ~/orchestration-manager-demo/example-project 의 calc.py…
+  수행한 작업: ['Read ~/orchestration-manager-demo/example-project/calc.py', 'Grep calc', 'Glob **/*']
+  결과 길이: 863자
+  세션 원문과 대조: 요청 일치=True · 역할 일치=True · 결과 일치=True
+- 2026-12-13 18:02:43 · claude · 역할 researcher · 모델 claude-haiku-5-5 · 노력 medium · 세션 2e1d081b · 자식 ID a44382da14c4724a0
+  폴더: ~/orchestration-manager-demo/example-project
+  요청(앞 60자): 현재 작업 폴더(example-project)에 있는 calc.py를 읽고, 어떤 함수가 정의되어 있는지 조…
+  수행한 작업: ['Read ~/orchestration-manager-demo/example-project/calc.py']
+  결과 길이: 427자
+  세션 원문과 대조: 요청 일치=True · 역할 일치=True · 결과 일치=True
+
+[5] 읽는 법과 한계
+- 18:02 기록의 노력이 medium 인 것은 그 실행 때 researcher.md 가 effort: medium 이었기 때문이다([1]의 적용 직후 실행). 되돌린 뒤의 18:10 실행은 low 로 기록됐다.
+  즉 화면에서 바꾼 노력 값이 실제 실행에 반영됐다.
+- reviewer 는 역할 파일에 노력을 적지 않았고, 기록에는 그때 Claude Code가 쓴 값(medium)이 남았다.
+- 결과 대조는 "기록의 모든 줄이 세션 원문에 있는지"로 판정한다. Claude Code가 세션 원문에는 결과를 들여쓰고 안내 문구를 끼워 저장하기 때문이다.
+- Codex 역할 explorer 는 파일 적용까지만 했고 이 폴더에서 Codex로 실행하지는 않았다(실행 미확인으로 표시됨). Codex 실제 실행 결과는 evidence/29-codex-실제-실행-확인.txt 에 있다.
