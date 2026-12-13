@@ -67,8 +67,8 @@ Codex 세션 ─────── 역할에 위임 ── SubagentStart Hook �
 ## 설치와 실행
 
 ```bash
-git clone <이 Repo의 주소>
-cd <받은 폴더>
+git clone https://github.com/lG1l/agent-orchestration-manager.git
+cd agent-orchestration-manager
 python3 app.py
 ```
 
