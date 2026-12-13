@@ -177,6 +177,7 @@ python3 -m unittest discover -s tests
 | `tests/` | 자동 검사 |
 | `example-project/` | 시험용 예제 폴더 (역할 2개 포함) |
 | `fixtures/user-agents/` | 개인 공통 역할 표시를 시험하는 예시 폴더 |
+| `evaluation/` | 비교 평가에 쓴 시험 폴더 생성, 조건 C 실행, 판정 스크립트 |
 | `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.github/` | Agent / Harness 설정 (위 절) |
 | `evidence/` | 기준을 확인한 명령 출력(`*.txt`)과 화면 캡처(`screen-*.jpg`) |
 | `inspection/` | Agent Inspection 결과 원문. 받은 그대로 두었기 때문에 그 뒤에 지운 예전 캡처 파일 이름이 남아 있습니다. |
@@ -189,7 +190,9 @@ python3 -m unittest discover -s tests
 - 실제 Claude Code(2.1.329)에서 역할 호출과 위임 기록, 세션 원문 대조: `evidence/28-…txt`
 - 다른 위치에 받은 복제본에서 실행, 프로그램 폴더를 옮긴 뒤 다시 적용: `evidence/23-…txt`, `evidence/26-…txt`
 - 실제 Codex(0.172.0)에서 역할 파일 인식 조건과 Hook에 들어오는 입력: `evidence/29-…txt`
+- README의 "바로 해 보기"를 새 복제본에서 그대로 따라 하기 (프로그램은 Python 3.9로 실행): `evidence/30-…txt`
 - 자동 검사: Python 3.13과 3.9에서 통과 (`evidence/24-unittest.txt`)
+- 비교 평가(조건마다 1회): 이미 쓰던 설정이 있는 폴더에서 역할 만들기, 모델만 바꾸기, 구성 전환, 복원을 이 프로그램으로 수행하고 스크립트로 판정했습니다. 판정 항목을 모두 통과했고 기존 설정이 보존됐습니다. 같은 과제를 Claude Code에 자연어로 요청한 쪽은 첫 과제만 수행됐습니다: `evidence/31-…txt`
 
 확인하지 못한 것:
 
@@ -197,7 +200,7 @@ python3 -m unittest discover -s tests
 - Codex의 SubagentStop Hook은 시험 실행에서 불리지 않아 쓰지 않았습니다. 그래서 Codex 기록의 작업과 결과는 Hook이 아니라 화면에서 조회할 때 자식 세션 기록에서 읽습니다.
 - 대화형 Codex에서 폴더 신뢰와 `/hooks` 허용을 누르는 과정은 직접 해 보지 않았습니다.
 - Linux에서 화면까지 실행해 보지 않았습니다.
-- 사람을 대상으로 한 사용성 평가는 하지 않았습니다.
+- 사람을 대상으로 한 사용성 평가는 하지 않았습니다. 설계 때 계획한 비교 가운데 사람이 직접 편집하는 조건, 작업 시간, 이해도, 사용자 부담은 재지 않았습니다. 그래서 다른 방법보다 빠르다거나 편하다는 주장은 하지 않습니다.
 
 알려 둘 점:
 
