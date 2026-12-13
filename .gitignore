@@ -26,3 +26,4 @@ build/
 # 실행 중 생기는 데이터 / 기기별 경로가 들어가는 설정
 data/
 example-project/.claude/settings.json
+example-project/.codex/hooks.json
